@@ -876,7 +876,13 @@ function renderGrid(){
 }
 
 /* ---------- 상세 ---------- */
-var cur=null, sv=1, rvStar=0, dv='cook';
+var cur=null, sv=1, rvStar=0;
+/* 분량 선택지 — 원래 입력한 기준 분량을 「원본」으로 함께 보여 준다 */
+function svOpts(r){
+  var b=r.base||1, o=[[1,'1인분'],[2,'2인분']];
+  if(b>2){o.push([b,'원본 '+b+'인분']);return o;}
+  return o.map(function(x){return [x[0],x[0]===b?x[1]+' (원본)':x[1]];});
+}
 function renderDetail(){
   var r=byId(cur); if(!r){$('detail').close();return;}
   var mult=sv/(r.base||1);
@@ -884,10 +890,8 @@ function renderDetail(){
     '<div class="cat" style="color:var(--accent);font-size:.85rem;font-weight:600">'+esc(r.cat)+'</div>'+
     '<h2>'+esc(r.name)+'</h2><div style="color:var(--soft)">'+r.time+'분 · '+esc(r.level)+
       (r.kcal?' · '+r.kcal+'kcal':'')+((r.base||1)>2?' · 원래 '+r.base+'인분 레시피':'')+'</div>'+
-    '<div style="margin-top:12px"><span class="seg"><button data-dv="cook" aria-pressed="'+(dv==='cook')+'">레시피</button>'+
-      '<button data-dv="raw" aria-pressed="'+(dv==='raw')+'">원본</button></span></div>'+
-    '<div'+(dv==='raw'?' hidden':'')+'>'+
-    '<h4>재료 <span class="seg"><button data-sv="1" aria-pressed="'+(sv===1)+'">1인분</button><button data-sv="2" aria-pressed="'+(sv===2)+'">2인분</button></span></h4>'+
+    '<h4>재료 <span class="seg">'+svOpts(r).map(function(o){
+      return '<button data-sv="'+o[0]+'" aria-pressed="'+(sv===o[0])+'">'+o[1]+'</button>';}).join('')+'</span></h4>'+
     '<ul class="ings">'+r.ings.map(function(i){return '<li><span>'+esc(i.n)+'</span><b>'+esc(amt(i,mult))+'</b></li>';}).join('')+'</ul>'+
     (sv!==(r.base||1)?'<p class="note">양념과 물은 단순 배수보다 조금 적게 넣고 간을 보며 맞추는 편이 안전합니다.</p>':'')+
     '<h4>만드는 법</h4>'+(r.steps.length?'<ol class="steps">'+r.steps.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ol>':
@@ -903,17 +907,13 @@ function renderDetail(){
     '<ul class="rvs">'+(r.reviews||[]).map(function(v,i){
       return '<li><span class="st">'+stars(v.s)+'</span><span class="tx">'+esc(v.t)+'</span><span class="dt">'+esc(v.d)+'</span>'+
         '<button data-rvdel="'+i+'" aria-label="후기 삭제">×</button></li>';}).join('')+'</ul>'+
-    '</div>'+
-    '<div'+(dv==='cook'?' hidden':'')+'><h4>처음 입력한 원문</h4>'+
-      (r.raw?'<pre class="raw">'+esc(r.raw)+'</pre>':
-        '<p class="note" style="margin:0">저장된 원문이 없습니다. 「수정」 화면의 「원문」 칸에 붙여 넣으면 그대로 보관됩니다.</p>')+
-      '<p class="note">원문은 손대지 않고 그대로 남습니다. 분량 환산과 재료 분리는 「레시피」 쪽에만 적용됩니다.</p></div>'+
+    (r.raw?'<h4>입력 원문</h4><pre class="raw">'+esc(r.raw)+'</pre>':'')+
     '<div class="actions"><button class="btn primary" data-act="cart">장보기에 담기 ('+sv+'인분)</button>'+
     '<button class="btn" data-act="today">'+(S.today[r.id]?'오늘 빼기':'오늘 먹기')+'</button>'+
     '<span class="sp"></span><button class="btn" data-act="edit">수정</button>'+
     '<button class="btn ghost" data-act="del">삭제</button><button class="btn ghost" data-act="close">닫기</button></div>';
 }
-function openDetail(id){cur=id;sv=1;rvStar=0;dv='cook';renderDetail();$('detail').showModal();}
+function openDetail(id){cur=id;sv=1;rvStar=0;renderDetail();$('detail').showModal();}
 function addReview(){
   var r=byId(cur); if(!r) return;
   if(!rvStar){toast('별점을 먼저 선택해 주십시오.');return;}
@@ -934,7 +934,7 @@ function openEditor(r){
       '<label>분류<select name="cat">'+S.cats.map(function(c){return '<option'+(c===r.cat?' selected':'')+'>'+esc(c)+'</option>';}).join('')+'</select></label>'+
       '<label>조리시간(분)<input type="number" name="time" min="1" max="600" required value="'+r.time+'"></label>'+
       '<label>난이도<select name="level">'+['쉬움','보통','어려움'].map(function(c){return '<option'+(c===r.level?' selected':'')+'>'+c+'</option>';}).join('')+'</select></label>'+
-      '<label>기준 분량<select name="base">'+[1,2,3,4].map(function(n){return '<option value="'+n+'"'+((r.base||1)===n?' selected':'')+'>'+n+'인분</option>';}).join('')+'</select></label>'+
+      '<label>기준 분량(원본)<select name="base">'+[1,2,3,4,5,6,8].map(function(n){return '<option value="'+n+'"'+((r.base||1)===n?' selected':'')+'>'+n+'인분</option>';}).join('')+'</select></label>'+
     '</div>'+
     '<label>재료 — 한 줄에 하나씩 「재료명 양 단위」 (예: 양파 1/2 개, 소금 약간)'+
       '<textarea name="ings" rows="7" required>'+esc(r.ings.map(ingLine).join('\n'))+'</textarea></label>'+
@@ -1062,7 +1062,7 @@ function renderShop(){
   $('cartList').innerHTML=n?S.cart.map(function(c,idx){
     var r=byId(c.id);
     return '<div class="row"><span>'+esc(r.name)+'</span><span style="display:flex;gap:8px;align-items:center">'+
-      '<span class="seg"><button data-csv="'+idx+':1" aria-pressed="'+(c.sv===1)+'">1인분</button><button data-csv="'+idx+':2" aria-pressed="'+(c.sv===2)+'">2인분</button></span>'+
+      '<span class="seg">'+svOpts(r).map(function(o){return '<button data-csv="'+idx+':'+o[0]+'" aria-pressed="'+(c.sv===o[0])+'">'+o[1]+'</button>';}).join('')+'</span>'+
       '<button class="btn small ghost" data-crm="'+idx+'" aria-label="'+esc(r.name)+' 빼기">×</button></span></div>';}).join(''):
     '<p class="note" style="margin:0">레시피 상세 화면에서 「장보기에 담기」를 누르면 재료가 합산됩니다.</p>';
   var items=shopItems();
@@ -1394,7 +1394,6 @@ $('detail').addEventListener('click',function(e){
   if(e.target===$('detail')){$('detail').close();return;}
   var d=e.target.dataset, r=byId(cur);
   if(d.sv){sv=+d.sv;renderDetail();return;}
-  if(d.dv){dv=d.dv;renderDetail();return;}
   if(d.rs){rvStar=+d.rs;$('detail').querySelectorAll('[data-rs]').forEach(function(b){b.classList.toggle('on',+b.dataset.rs<=rvStar);});return;}
   if(d.rvdel!=null&&r){r.reviews.splice(+d.rvdel,1);save();renderDetail();renderGrid();return;}
   if(d.act==='rv'){addReview();return;}
