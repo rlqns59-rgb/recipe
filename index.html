@@ -203,9 +203,12 @@ ul.hl .w{flex:none;font-variant-numeric:tabular-nums;font-weight:600;font-size:.
 ul.hl .dn{color:var(--green);font-size:.73rem;font-weight:400}
 ul.hl .up{color:var(--warn);font-size:.73rem;font-weight:400}
 ul.hl .no{flex:none;width:18px;text-align:right;color:var(--soft);font-size:.8rem}
+ul.hl .pmr{flex:none;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
 ul.hl .tg{flex:none;font-size:.73rem;color:var(--accent);background:var(--green-bg);padding:1px 8px;border-radius:99px}
-.hl2{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
-@media (min-width:721px){#prList{grid-template-columns:repeat(3,1fr)}}
+/* 2열이지만 읽는 차례는 위에서 아래로 (왼쪽 칸을 다 채운 뒤 오른쪽) */
+.hl2{columns:2;column-gap:18px}
+.hl2 li{break-inside:avoid}
+@media (min-width:721px){#prList{columns:3}}
 .hl2 li{border-bottom:1px solid var(--line)}
 .arow{display:flex;gap:7px;margin-top:12px;min-width:0}
 .arow input{flex:1;min-width:0;padding:9px 11px}
@@ -376,7 +379,7 @@ ul.hl .tg{flex:none;font-size:.73rem;color:var(--accent);background:var(--green-
           <form class="arow2" id="prForm">
             <input type="text" id="prName" placeholder="품목" aria-label="품목">
             <input type="number" id="prP" placeholder="가격" min="0" aria-label="가격">
-            <select id="prC" aria-label="분류"><option>채소</option><option>고기</option><option>기타</option></select>
+            <select id="prC" aria-label="분류"></select>
             <input type="text" id="prQ" placeholder="용량 (선택)" aria-label="용량">
             <input type="text" id="prSt" placeholder="구매처 (선택)" aria-label="구매처">
             <button class="btn primary">기록</button>
@@ -416,19 +419,19 @@ ul.hl .tg{flex:none;font-size:.73rem;color:var(--accent);background:var(--green-
     </section>
 
     <section id="v-pantry" hidden>
-      <div class="two">
-        <div class="panel">
-          <h2>지금 있는 재료</h2>
-          <form class="bar" id="pantryForm">
-            <input type="text" id="pantryIn" placeholder="예: 계란, 두부, 양파" style="flex:1" aria-label="재료 입력">
-            <button class="btn">추가</button>
-          </form>
-          <div id="pantryTags"></div>
-          <label class="check"><input type="checkbox" id="staples"> 기본 양념(소금·간장·식용유 등)은 있는 것으로 계산</label>
-        </div>
-        <div>
-          <div class="grid" id="pantryGrid"></div>
-        </div>
+      <div class="panel">
+        <div class="sec"><h2>지금 있는 재료</h2><span class="cnt" id="pnCnt3">0</span></div>
+        <form class="arow" id="pantryForm">
+          <input type="text" id="pantryIn" placeholder="예: 계란, 두부, 양파" aria-label="재료 입력">
+          <button class="btn primary">추가</button>
+        </form>
+        <div id="pantryTags" style="margin-top:12px"></div>
+        <label class="check"><input type="checkbox" id="staples"> 기본 양념(소금·간장·식용유 등)은 있는 것으로 계산</label>
+      </div>
+      <div class="panel">
+        <div class="sec"><h2>만들 수 있는 레시피</h2><span class="cnt" id="pmCnt">0</span></div>
+        <div class="sortbar" id="pmTabs"></div>
+        <ul class="hl" id="pantryGrid"></ul>
       </div>
     </section>
 
@@ -478,6 +481,7 @@ ul.hl .tg{flex:none;font-size:.73rem;color:var(--accent);background:var(--green-
 <dialog id="catDlg"><form class="dlg form" id="catForm" method="dialog"></form></dialog>
 <dialog id="setDlg"><div class="dlg" id="setBody"></div></dialog>
 <dialog id="prDlg"><div class="dlg" id="prBody"></div></dialog>
+<dialog id="pcDlg"><form class="dlg form" id="pcForm" method="dialog"></form></dialog>
 <div id="toast" role="status"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -806,7 +810,7 @@ N('n79','두부팽이버섯 간장조림','다이어트',10,1,1,290,0,'',
 SEED=NOTION.concat(SEED);
 var SEED_IDS=SEED.map(function(r){return r.id;});
 var S={recipes:SEED,cart:[],pantry:[],staples:true,checked:{},cats:CATS.slice(),seen:SEED_IDS.slice(),
-       today:{},buy:[],prices:[],notes:[],sty:'c',pal:'ink',dark:0,fold:{},pseed:0};
+       today:{},buy:[],prices:[],notes:[],sty:'c',pal:'ink',dark:0,fold:{},pseed:0,pcats:['채소','고기','기타']};
 /* 집근처 가게 가격 (처음 한 번만 들어간다) */
 var PSEED=[
  ['가지1봉지',2000,'채소'],['감자',2000,'채소'],['계란30구',8000,'채소'],['깐마늘',2000,'채소'],
@@ -829,7 +833,9 @@ function fixNew(o){
   if(!o.today||typeof o.today!=='object'||Array.isArray(o.today)) o.today={};
   ['buy','prices','notes'].forEach(function(k){ if(!Array.isArray(o[k])) o[k]=[]; });
   if(!o.fold||typeof o.fold!=='object'||Array.isArray(o.fold)) o.fold={};
-  o.prices.forEach(function(p){ if(['채소','고기','기타'].indexOf(p.c)<0) p.c='기타'; });
+  if(!Array.isArray(o.pcats)||!o.pcats.length) o.pcats=['채소','고기','기타'];
+  o.pcats=o.pcats.map(String);
+  o.prices.forEach(function(p){ if(o.pcats.indexOf(p.c)<0) p.c=o.pcats[o.pcats.length-1]; });
   if(['a','b','c'].indexOf(o.sty)<0) o.sty='c';
   if(['ink','terra','wine','amber','green'].indexOf(o.pal)<0) o.pal=(o.th==='dark'?'ink':'ink');
   o.dark=(o.dark?1:0)||(o.th==='dark'?1:0);
@@ -1061,25 +1067,41 @@ function has(name){
   return S.pantry.some(function(p){p=norm(p);return p&&(n.indexOf(p)>=0||p.indexOf(n)>=0);});
 }
 function isStaple(name){var n=norm(name);return S.staples&&STAPLES.some(function(s){return norm(s)===n;});}
+var PT={cat:'전체'};
 function renderPantry(){
   $('staples').checked=!!S.staples;
+  $('pnCnt3').textContent=S.pantry.length;
   $('pantryTags').innerHTML=S.pantry.map(function(p,i){
     return '<span class="tag">'+esc(p)+'<button data-rm="'+i+'" aria-label="'+esc(p)+' 삭제">×</button></span>';}).join('')||
-    '<p class="note" style="margin:0 0 10px">재료를 추가하면 만들 수 있는 레시피를 순서대로 보여 드립니다.</p>';
-  if(!S.pantry.length){$('pantryGrid').innerHTML='<div class="empty" style="grid-column:1/-1">왼쪽에 냉장고 속 재료를 입력해 주십시오.</div>';return;}
+    '<p class="note" style="margin:0">재료를 추가하면 만들 수 있는 레시피를 순서대로 보여 드립니다.</p>';
+  if(!S.pantry.length){
+    $('pmTabs').innerHTML='';$('pmCnt').textContent='0';
+    $('pantryGrid').innerHTML='<li style="border:0;color:var(--soft)">위에 냉장고 속 재료를 입력해 주십시오.</li>';return;
+  }
   var rows=S.recipes.map(function(r){
     var main=r.ings.filter(function(i){return !isStaple(i.n);});
     var miss=main.filter(function(i){return !has(i.n);});
     var got=main.length-miss.length;
     return {r:r,got:got,total:main.length,miss:miss,ratio:main.length?got/main.length:0};
   }).filter(function(x){return x.got>0;}).sort(function(a,b){return b.ratio-a.ratio||a.miss.length-b.miss.length;});
-  $('pantryGrid').innerHTML=rows.length?rows.map(function(x){
-    var extra='<div class="match"><div class="meter"><i style="width:'+Math.round(x.ratio*100)+'%"></i></div>'+
-      '주재료 '+x.total+'가지 중 '+x.got+'가지 보유'+
-      (x.miss.length?'<br><span class="miss">부족: '+esc(x.miss.map(function(i){return i.n;}).join(', '))+'</span>':'<br><b style="color:var(--green)">바로 만들 수 있습니다</b>')+'</div>';
-    return cardHTML(x.r,extra);}).join(''):
-    '<div class="empty" style="grid-column:1/-1">입력한 재료가 들어가는 레시피가 아직 없습니다.</div>';
+  var cnt={}; rows.forEach(function(x){cnt[x.r.cat]=(cnt[x.r.cat]||0)+1;});
+  var cats=Object.keys(cnt).sort(function(a,b){return cnt[b]-cnt[a];});
+  if(PT.cat!=='전체'&&cats.indexOf(PT.cat)<0) PT.cat='전체';
+  $('pmTabs').innerHTML=[['전체',rows.length]].concat(cats.map(function(c){return [c,cnt[c]];})).map(function(c){
+    return '<button class="chip" data-pmcat="'+esc(c[0])+'" aria-pressed="'+(PT.cat===c[0])+'">'+esc(c[0])+' '+c[1]+'</button>';}).join('');
+  var show=PT.cat==='전체'?rows:rows.filter(function(x){return x.r.cat===PT.cat;});
+  $('pmCnt').textContent=show.length;
+  $('pantryGrid').innerHTML=show.length?show.map(function(x){
+    return '<li><button class="nm" data-open="'+esc(x.r.id)+'">'+esc(x.r.name)+'</button>'+
+      '<span class="tg">'+esc(x.r.cat)+'</span>'+
+      '<span class="sub pmr">'+(x.miss.length?x.got+'/'+x.total+' · 부족 '+esc(x.miss.map(function(i){return i.n;}).join(', '))
+        :'<b style="color:var(--green)">바로 가능</b>')+'</span></li>';}).join(''):
+    '<li style="border:0;color:var(--soft)">이 분류에는 해당하는 레시피가 없습니다.</li>';
 }
+$('pmTabs').addEventListener('click',function(e){
+  var c=e.target.closest('[data-pmcat]'); if(!c) return;
+  PT.cat=c.dataset.pmcat;renderPantry();
+});
 $('pantryForm').addEventListener('submit',function(e){
   e.preventDefault();
   $('pantryIn').value.split(/[,，\n]/).map(function(s){return s.trim();}).filter(Boolean).forEach(function(p){
@@ -1210,8 +1232,10 @@ function renderHome(){
 
   var pr=priceRows(PF.c);
   $('prCnt').textContent=pr.length;
-  $('prTabs').innerHTML=['전체','채소','고기','기타'].map(function(c){
-    return '<button class="chip" data-prc="'+c+'" aria-pressed="'+(PF.c===c)+'">'+c+'</button>';}).join('');
+  $('prTabs').innerHTML=['전체'].concat(S.pcats).map(function(c){
+    return '<button class="chip" data-prc="'+esc(c)+'" aria-pressed="'+(PF.c===c)+'">'+esc(c)+'</button>';}).join('')+
+    '<button class="chip edit" data-pcedit="1">✎ 분류</button>';
+  $('prC').innerHTML=S.pcats.map(function(c){return '<option>'+esc(c)+'</option>';}).join('');
   $('prSort').innerHTML=[['name','가나다순'],['low','싼 순'],['high','비싼 순'],['recent','최근 기록순']].map(function(s){
     return '<button class="chip" data-prs="'+s[0]+'" aria-pressed="'+(PF.sort===s[0])+'">'+s[1]+'</button>';}).join('');
   $('prList').innerHTML=pr.length?pr.map(function(x){
@@ -1332,7 +1356,7 @@ function renderPrDlg(){
     '<form class="form" id="prFull" style="margin-top:14px"><div class="cols">'+
       '<label>품목<input type="text" name="n" required></label>'+
       '<label>가격<input type="number" name="p" min="0" required></label>'+
-      '<label>분류<select name="c"><option>채소</option><option>고기</option><option>기타</option></select></label>'+
+      '<label>분류<select name="c">'+S.pcats.map(function(c){return '<option>'+esc(c)+'</option>';}).join('')+'</select></label>'+
       '<label>구매처<input type="text" name="st" placeholder="집근처"></label>'+
     '</div><div class="cols" style="grid-template-columns:1fr 1fr"><label>날짜<input type="date" name="d"></label>'+
     '<label style="align-self:end"><button class="btn primary" type="submit" style="width:100%">기록 추가</button></label></div></form>'+
@@ -1392,6 +1416,7 @@ $('v-home').addEventListener('click',function(e){
     save();renderHome();return;
   }
   if(d.hsort){F.sort=d.hsort;$('fSort').value=d.hsort;renderHome();renderGrid();return;}
+  if(d.pcedit){openPcEditor();return;}
   if(d.prc){PF.c=d.prc;renderHome();return;}
   if(d.prs){PF.sort=d.prs;renderHome();return;}
   if((i=d.pred)!=null){openPrEdit(+i);return;}
@@ -1400,6 +1425,47 @@ $('v-home').addEventListener('click',function(e){
     S.prices.splice(+i,1);save();renderHome();return;
   }
 });
+/* 가격 분류 편집 */
+function pcRow(c){
+  return '<div class="catrow"><input type="text" maxlength="12" value="'+esc(c)+'" data-old="'+esc(c)+'" placeholder="새 분류 이름" aria-label="분류 이름">'+
+    '<button type="button" class="btn small ghost" data-act="rm" aria-label="분류 삭제">×</button></div>';
+}
+function openPcEditor(){
+  $('pcForm').innerHTML='<h2>가격 분류 편집</h2>'+
+    '<p class="note" style="margin:0">이름을 바꾸면 그 분류의 기록도 함께 바뀝니다. 삭제한 분류의 기록은 맨 마지막 분류로 옮겨집니다.</p>'+
+    '<div id="pcRows">'+S.pcats.map(pcRow).join('')+'</div>'+
+    '<div><button type="button" class="btn small" data-act="add">+ 분류 추가</button></div>'+
+    '<div class="actions"><span class="sp"></span><button type="button" class="btn ghost" data-act="cancel">취소</button>'+
+    '<button type="submit" class="btn primary">저장</button></div>';
+  $('pcDlg').showModal();
+}
+$('pcForm').addEventListener('click',function(e){
+  var a=e.target.dataset.act;
+  if(a==='cancel') $('pcDlg').close();
+  else if(a==='rm') e.target.closest('.catrow').remove();
+  else if(a==='add'){
+    $('pcRows').insertAdjacentHTML('beforeend',pcRow(''));
+    var ins=$('pcRows').querySelectorAll('input'); ins[ins.length-1].focus();
+  }
+});
+$('pcForm').addEventListener('submit',function(e){
+  e.preventDefault();
+  var next=[],ren={};
+  $('pcRows').querySelectorAll('input').forEach(function(i){
+    var v=i.value.trim(), old=i.dataset.old;
+    if(!v) return;
+    if(old&&old!==v) ren[old]=v;
+    if(next.indexOf(v)<0) next.push(v);
+  });
+  if(!next.length){toast('분류를 하나 이상 남겨 주십시오.');return;}
+  S.prices.forEach(function(p){
+    if(ren[p.c]) p.c=ren[p.c];
+    else if(next.indexOf(p.c)<0) p.c=next[next.length-1];
+  });
+  S.pcats=next; if(next.indexOf(PF.c)<0) PF.c='전체';
+  save();$('pcDlg').close();renderHome();toast('분류를 저장했습니다.');
+});
+
 /* 가격 수정 */
 var prEditI=-1;
 function openPrEdit(i){
@@ -1410,8 +1476,8 @@ function openPrEdit(i){
     '<form class="form" id="prEd" style="margin-top:14px"><div class="cols" style="grid-template-columns:1fr 1fr">'+
       '<label>품목<input type="text" name="n" required value="'+esc(p.n)+'"></label>'+
       '<label>가격<input type="number" name="p" min="0" required value="'+p.p+'"></label>'+
-      '<label>분류<select name="c">'+['채소','고기','기타'].map(function(c){
-        return '<option'+(c===p.c?' selected':'')+'>'+c+'</option>';}).join('')+'</select></label>'+
+      '<label>분류<select name="c">'+S.pcats.map(function(c){
+        return '<option'+(c===p.c?' selected':'')+'>'+esc(c)+'</option>';}).join('')+'</select></label>'+
       '<label>용량<input type="text" name="q" value="'+esc(p.q||'')+'"></label>'+
       '<label>구매처<input type="text" name="st" value="'+esc(p.st||'')+'"></label>'+
       '<label>날짜<input type="date" name="d" value="'+esc(p.d||'')+'"></label>'+
