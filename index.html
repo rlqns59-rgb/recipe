@@ -213,7 +213,7 @@ footer .bar{margin:0}
 <body>
 <div class="wrap">
   <header>
-    <div class="brand"><h1>한두 그릇</h1><p>남기지 않는 1–2인분 레시피북</p><span style="margin-left:auto;display:flex;gap:6px"><button class="btn small" id="themeBtn">테마</button><button class="btn small" id="exportTop">백업</button></span></div>
+    <div class="brand"><h1>한두 그릇</h1><p>남기지 않는 1–2인분 레시피북</p><span style="margin-left:auto;display:flex;gap:6px"><button class="btn small" id="syncBtn">로그인</button><button class="btn small" id="themeBtn">테마</button><button class="btn small" id="exportTop">백업</button></span></div>
     <nav role="tablist">
       <button role="tab" data-tab="recipes" aria-selected="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5v13c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5zM12 6v13.5"/></svg><span>레시피</span></button>
       <button role="tab" data-tab="pantry" aria-selected="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM6 10h12M9.5 6v1.5M9.5 13v3"/></svg><span>재료로 찾기</span></button>
@@ -288,6 +288,9 @@ footer .bar{margin:0}
 <dialog id="catDlg"><form class="dlg form" id="catForm" method="dialog"></form></dialog>
 <div id="toast" role="status"></div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 (function(){
 'use strict';
@@ -617,16 +620,20 @@ try{var raw=localStorage.getItem(LS); if(raw){var d=JSON.parse(raw); if(d&&Array
   S=Object.assign(S,d);}}}catch(e){}
 if(!Array.isArray(S.cats)||!S.cats.length) S.cats=CATS.slice();
 /* 새로 추가된 기본 레시피를 기존 저장 데이터에 합친다(삭제한 것은 다시 넣지 않음) */
-(function(){
+function mergeSeeds(had){
+  if(!Array.isArray(S.cats)||!S.cats.length) S.cats=CATS.slice();
+  if(!Array.isArray(S.seen)) S.seen=SEED_IDS.slice();
   var fresh=SEED.filter(function(r){return S.seen.indexOf(r.id)<0;});
-  if(hadStore&&fresh.length){
+  if(had&&fresh.length){
     var have={}; S.recipes.forEach(function(r){have[r.id]=1;});
     S.recipes=fresh.filter(function(r){return !have[r.id];}).concat(S.recipes);
     S.seen=S.seen.concat(fresh.map(function(r){return r.id;}));
   }
   S.recipes.forEach(function(r){if(r.cat&&S.cats.indexOf(r.cat)<0) S.cats.push(r.cat);});
-})();
-function save(){try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}}
+}
+mergeSeeds(hadStore);
+var onSave=null;
+function save(){S.ts=Date.now();try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){} if(onSave) onSave();}
 
 var $=function(id){return document.getElementById(id);};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -972,6 +979,79 @@ $('themeBtn').addEventListener('click',function(){
   S.th=THEMES[(themeIdx()+1)%THEMES.length][0];save();applyTheme();
 });
 applyTheme();
+
+/* ===== Firebase 로그인·동기화 ===== */
+var FB_CFG={apiKey:"AIzaSyAyDAUGmQgUyoEIx4mKaBIgXETOpdOEVoY",authDomain:"recipe-8e07d.firebaseapp.com",projectId:"recipe-8e07d",storageBucket:"recipe-8e07d.firebasestorage.app",messagingSenderId:"435237213633",appId:"1:435237213633:web:4a5b8a44bb0bf57bbecb40"};
+var cloud={user:null,db:null,auth:null,unsub:null,timer:null};
+function setSync(t){$('syncBtn').textContent=t;}
+function localWrite(){try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}}
+function mergeFirst(remote){
+  var rid={}; remote.recipes.forEach(function(r){rid[r.id]=r;});
+  var rseen=remote.seen||[];
+  S.recipes.forEach(function(r){
+    var o=rid[r.id];
+    if(!o){ if(rseen.indexOf(r.id)<0) remote.recipes.push(r); return; }
+    var key=function(v){return v.s+'|'+v.t+'|'+v.d;}, have={};
+    (o.reviews||[]).forEach(function(v){have[key(v)]=1;});
+    (r.reviews||[]).forEach(function(v){ if(!have[key(v)]){o.reviews=o.reviews||[];o.reviews.push(v);} });
+  });
+  ['cart','pantry'].forEach(function(k){
+    var set={}; (remote[k]||[]).forEach(function(x){set[JSON.stringify(x)]=1;});
+    remote[k]=(remote[k]||[]).concat((S[k]||[]).filter(function(x){return !set[JSON.stringify(x)];}));
+  });
+  remote.checked=Object.assign({},S.checked||{},remote.checked||{});
+  (S.cats||[]).forEach(function(c){ if((remote.cats||[]).indexOf(c)<0) remote.cats.push(c); });
+  return remote;
+}
+function pushNow(){
+  if(!cloud.user) return;
+  setSync('저장 중…');
+  cloud.db.collection('recipebook').doc(cloud.user.uid).set({data:JSON.stringify(S),ts:S.ts||0})
+    .then(function(){setSync('동기화됨');}).catch(function(){setSync('동기화 오류');});
+}
+onSave=function(){ if(!cloud.user) return; clearTimeout(cloud.timer); cloud.timer=setTimeout(pushNow,800); };
+function onRemote(doc){
+  if(doc.metadata&&doc.metadata.hasPendingWrites) return;
+  if(!doc.exists){ S.ts=Date.now(); localWrite(); localStorage.setItem('handu-synced','1'); pushNow(); return; }
+  var r=doc.data(), d; try{d=JSON.parse(r.data);}catch(e){return;}
+  if(!d||!Array.isArray(d.recipes)) return;
+  var first=!localStorage.getItem('handu-synced');
+  if(first){
+    S=Object.assign({},S,mergeFirst(Object.assign({cats:[],seen:[]},d)),{th:S.th||d.th});
+    mergeSeeds(true); S.ts=Date.now(); localWrite(); localStorage.setItem('handu-synced','1');
+    applyTheme(); renderAll(); pushNow(); toast('이 기기의 내용과 합쳐서 동기화했습니다.'); return;
+  }
+  if((r.ts||0)>(S.ts||0)){
+    var th=S.th; S=Object.assign({recipes:[],cart:[],pantry:[],staples:true,checked:{}},d,{th:th||d.th}); mergeSeeds(true);
+    S.ts=r.ts; localWrite(); applyTheme(); renderAll(); setSync('동기화됨');
+  } else if((r.ts||0)<(S.ts||0)){ pushNow(); }
+  else setSync('동기화됨');
+}
+function startCloud(user){
+  cloud.user=user; setSync('연결 중…');
+  cloud.unsub=cloud.db.collection('recipebook').doc(user.uid).onSnapshot({includeMetadataChanges:true},onRemote,function(){setSync('권한 오류');});
+}
+if(window.firebase){
+  try{
+    firebase.initializeApp(FB_CFG); cloud.auth=firebase.auth(); cloud.db=firebase.firestore();
+    cloud.auth.onAuthStateChanged(function(u){
+      if(cloud.unsub){cloud.unsub();cloud.unsub=null;}
+      if(u) startCloud(u); else {cloud.user=null; setSync('로그인');}
+    });
+  }catch(e){setSync('로그인 불가');}
+}else{ setSync('오프라인'); }
+$('syncBtn').addEventListener('click',function(){
+  if(!cloud.auth){toast('인터넷 연결 후 다시 시도해 주십시오.');return;}
+  if(cloud.user){
+    if(confirm('로그아웃하시겠습니까? 이 기기의 데이터는 그대로 남습니다.')) cloud.auth.signOut();
+    return;
+  }
+  var prov=new firebase.auth.GoogleAuthProvider();
+  cloud.auth.signInWithPopup(prov).catch(function(err){
+    if(err&&(err.code==='auth/popup-blocked'||err.code==='auth/operation-not-supported-in-this-environment')) cloud.auth.signInWithRedirect(prov);
+    else if(err&&err.code!=='auth/popup-closed-by-user') toast('로그인에 실패했습니다: '+(err.code||''));
+  });
+});
 function renderAll(){renderCats();renderGrid();renderPantry();renderShop();}
 renderAll();
 })();
