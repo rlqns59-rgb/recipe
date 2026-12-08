@@ -336,6 +336,7 @@ ul.hl .tg{flex:none;font-size:.73rem;color:var(--accent);background:var(--green-
 .lgd .sp{flex:1}
 .lh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.84rem;color:var(--soft);font-weight:600;margin:16px 0 8px}
 .lh span{font-weight:400;font-size:.78rem}
+.lh{white-space:nowrap}
 .meals{display:grid;gap:7px}
 .meal,.exr{display:grid;grid-template-columns:44px auto minmax(0,1fr);gap:8px;align-items:center}
 .exr{grid-template-columns:44px minmax(0,1fr);margin-bottom:8px}
@@ -431,6 +432,15 @@ details.legend p{margin:6px 0 0}
 .cafe .btn{flex:none;min-height:32px!important;padding:4px 10px;font-size:.8rem}
 .lh .btn.go,.cafe .btn.go{border-color:transparent;background:var(--green-bg);color:var(--accent);font-weight:600}
 @media (max-width:720px){.cafe{margin-left:0}}
+#cafeDlg{width:min(480px,94vw)}
+.cfi{display:flex!important;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:12px;color:var(--ink)!important;font-size:.95rem!important;cursor:pointer}
+.cfi input{width:22px;height:22px;margin-top:1px;accent-color:var(--accent);flex:none}
+.cfi b{display:block;font-weight:700;margin-bottom:2px}
+.cfi .cfm{display:block;color:var(--soft);font-size:.86rem;line-height:1.5}
+.cfi.off{cursor:default;color:var(--soft)!important}
+.cfi .tg{font-style:normal;font-size:.72rem;font-weight:500;padding:0 7px;border-radius:99px;background:var(--green-bg);color:var(--accent);margin-left:4px}
+#rSort{align-items:center}
+#rSort .sl{flex:none;font-size:.78rem;color:var(--soft);margin-right:2px}
 /* 참 잘했어요 도장 — 칸을 덮고 아래 내용은 흐리게 */
 .cal .c{position:relative;overflow:hidden}
 .cal .c.good>*:not(.stamp){opacity:.28}
@@ -521,12 +531,13 @@ details.legend p{margin:6px 0 0}
         <select id="fLevel" aria-label="난이도">
           <option value="">난이도</option><option>쉬움</option><option>보통</option><option>어려움</option>
         </select>
-        <select id="fSort" aria-label="정렬">
-          <option value="upd">최근 수정순</option><option value="">기본순</option><option value="rate">별점 높은순</option><option value="time">시간 짧은순</option><option value="name">가나다순</option>
+        <select id="fSort" aria-label="정렬" hidden>
+          <option value="view">최근 본순</option><option value="upd">최근 수정순</option><option value="">기본순</option><option value="rate">별점 높은순</option><option value="time">시간 짧은순</option><option value="name">가나다순</option>
         </select>
         <button class="btn primary" id="addBtn">+ 레시피 추가</button>
       </div>
       <div class="chips" id="cats"></div>
+      <div class="sortbar" id="rSort" role="group" aria-label="정렬"></div>
       <div class="grid" id="grid"></div>
     </section>
 
@@ -622,6 +633,7 @@ details.legend p{margin:6px 0 0}
 <dialog id="catDlg"><form class="dlg form" id="catForm" method="dialog"></form></dialog>
 <dialog id="setDlg"><div class="dlg" id="setBody"></div></dialog>
 <dialog id="prDlg"><div class="dlg" id="prBody"></div></dialog>
+<dialog id="cafeDlg"><form class="dlg form" id="cafeForm" method="dialog"></form></dialog>
 <dialog id="goalDlg"><form class="dlg form" id="goalForm" method="dialog"></form></dialog>
 <dialog id="pcDlg"><form class="dlg form" id="pcForm" method="dialog"></form></dialog>
 <div id="toast" role="status"></div>
@@ -1049,10 +1061,12 @@ function amt(i,mult){return i.q==null?(i.u||''):fmtQ(i.q*mult,i.u)+(i.u||'');}
 function ingLine(i){return i.n+(i.q==null?(i.u?' '+i.u:''):' '+(Math.round(i.q*100)/100)+(i.u?' '+i.u:''));}
 
 /* ---------- 레시피 목록 ---------- */
-var F={q:'',cat:'전체',time:0,level:'',fav:false,sort:'upd'};
+var F={q:'',cat:'전체',time:0,level:'',fav:false,sort:'view'};
+var RSORTS=[['view','최근 본순'],['upd','최근 수정순'],['rate','별점순'],['time','시간 짧은순'],['name','가나다순']];
 function sortList(list,how){
   var ix={}; S.recipes.forEach(function(r,i){ix[r.id]=i;});
   var by={
+    view:function(a,b){return (b.vw||0)-(a.vw||0)||(b.upd||0)-(a.upd||0)||ix[a.id]-ix[b.id];},
     upd:function(a,b){return (b.upd||0)-(a.upd||0)||ix[a.id]-ix[b.id];},
     rate:function(a,b){return rating(b)-rating(a);},
     time:function(a,b){return a.time-b.time;},
@@ -1089,6 +1103,7 @@ function renderGrid(){
     return true;
   });
   sortList(list,F.sort);
+  $('rSort').innerHTML=RSORTS.map(function(s){return '<button class="chip" data-rsort="'+s[0]+'" aria-pressed="'+(F.sort===s[0])+'">'+s[1]+'</button>';}).join('');
   $('grid').innerHTML=list.length?list.map(function(r){return cardHTML(r);}).join(''):
     '<div class="empty" style="grid-column:1/-1">조건에 맞는 레시피가 없습니다. 검색어나 필터를 바꿔 보십시오.</div>';
 }
@@ -1132,7 +1147,7 @@ function renderDetail(){
     '<span class="sp"></span><button class="btn" data-act="edit">수정</button>'+
     '<button class="btn ghost" data-act="del">삭제</button><button class="btn ghost" data-act="close">닫기</button></div>';
 }
-function openDetail(id){cur=id;sv=1;rvStar=0;pickMeal=false;renderDetail();$('detail').showModal();}
+function openDetail(id){var vr=byId(id); if(vr){vr.vw=Date.now(); save();} cur=id;sv=1;rvStar=0;pickMeal=false;renderDetail();$('detail').showModal();}
 function addReview(){
   var r=byId(cur); if(!r) return;
   if(!rvStar){toast('별점을 먼저 선택해 주십시오.');return;}
@@ -1410,12 +1425,12 @@ function renderHome(){
     '<li style="border:0;color:var(--soft)">품목과 가격을 적어 두면 다음에 비교할 수 있습니다.</li>';
 
   $('rcCnt').textContent=S.recipes.length;
-  var SORTS=[['upd','최근 수정순'],['rate','별점순'],['time','시간 짧은순'],['name','가나다순']];
+  var SORTS=RSORTS;
   $('hSort').innerHTML=SORTS.map(function(s){
     return '<button class="chip" data-hsort="'+s[0]+'" aria-pressed="'+(F.sort===s[0])+'">'+s[1]+'</button>';}).join('');
   $('rcList').innerHTML=sortList(S.recipes.slice(),F.sort).slice(0,6).map(function(r,i){
     return '<li><span class="no">'+(i+1)+'</span><button class="nm" data-open="'+esc(r.id)+'">'+esc(r.name)+'</button>'+
-      '<span class="tg">'+esc(r.cat)+'</span><span class="sub">'+(r.upd?rel(r.upd):'—')+'</span></li>';}).join('');
+      '<span class="tg">'+esc(r.cat)+'</span><span class="sub">'+(F.sort==='view'?(r.vw?rel(r.vw):'—'):(r.upd?rel(r.upd):'—'))+'</span></li>';}).join('');
 
   $('ntCnt2').textContent=S.notes.length;
   $('hNotes').innerHTML=S.notes.length?S.notes.slice(0,3).map(noteHTML).join(''):
@@ -1888,8 +1903,8 @@ function renderLt(){
     (LD===t?'<span class="tg">오늘</span>':'<span class="tg past">지난 날짜 기록 중</span>')+'<button class="nv" data-ld="1" aria-label="다음날"'+(LD>=t?' disabled style="opacity:.3"':'')+'>▶</button><span class="sp"></span>'+
     (LD!==t?'<button class="btn small" data-ld="0">오늘로</button>':'')+'</div>';
   var hasCafe=!!S.diet.cafe[LD], cafeMon=Object.keys(S.diet.cafe).some(function(k){return k.slice(0,7)===LD.slice(0,7);});
-  h+='<div class="lh">식단<span style="display:flex;align-items:center;gap:6px">'+(hasCafe?'레시피 「오늘 먹기」로도 채울 수 있습니다':(cafeMon?'이날은 구내식당 메뉴 없음':'이달 식단표가 아직 없습니다'))+
-    '<button type="button" class="btn small'+(cafeMon?' ghost':' go')+'" data-cafeopen="1" style="min-height:30px;padding:3px 10px;font-size:.78rem">식단표'+(cafeMon?'':' 불러오기')+'</button></span></div><div class="meals">'+
+  h+='<div class="lh">식단<span style="display:flex;align-items:center;gap:6px">'+(hasCafe?'':(cafeMon?'이날은 구내식당 메뉴 없음':'이달 식단표 없음'))+
+    '<button type="button" class="btn small'+(cafeMon?' ghost':' go')+'" data-cafeopen="1" style="white-space:nowrap;min-height:30px;padding:3px 10px;font-size:.78rem">'+(cafeMon?'구내식당 반영':'식단표 불러오기')+'</button></span></div><div class="meals">'+
     MEALS.map(function(m){
       var sl=x.m[m[0]];
       return '<div class="meal"><span class="mn">'+m[1]+'</span><span class="ox">'+['o','t','x'].map(function(v){
@@ -1924,6 +1939,43 @@ function cafeLine(m,sl){
   return '<div class="cafe"><span class="ct">구내식당</span><span class="cm" title="'+esc(list.join(', '))+'">'+esc(main||list.join(' · '))+'</span>'+
     '<button type="button" class="btn small'+(on?' ghost':' go')+'" data-cafe="'+m+'">'+(on?'입력됨 ✓':'먹음')+'</button></div>';
 }
+/* 그날 구내식당 메뉴를 아침·점심에 반영하는 창 */
+function openCafeDlg(){
+  var c=S.diet.cafe[LD], x=dayOf(LD)||fixDay({}), w=pd(LD), h='<h2>'+(w.getMonth()+1)+'월 '+w.getDate()+'일 ('+WDS[w.getDay()]+') 구내식당</h2>';
+  var any=false;
+  if(!c||c.off){ h+='<p class="note" style="font-size:.95rem">'+(c&&c.off?esc(c.off)+' — 이날은 구내식당 메뉴가 없습니다.':'이날은 식단표에 메뉴가 없습니다.')+'</p>'; }
+  else {
+    h+='<p class="note" style="margin:0 0 6px">반영할 끼니를 체크하십시오. 메뉴가 자동으로 적히고 o로 바뀝니다.</p>';
+    [['b','아침'],['l','점심']].forEach(function(m){
+      var list=c[m[0]], off=m[0]==='l'?c.loff:'';
+      if(off){h+='<div class="cfi off"><b>'+m[1]+'</b><span>'+esc(off)+'</span></div>';return;}
+      if(!list||!list.length) return;
+      any=true;
+      var main=cafeMain(list).join(' · '), done=String(x.m[m[0]].t||'').indexOf(main)>=0;
+      h+='<label class="cfi"><input type="checkbox" name="'+m[0]+'"'+(done?'':' checked')+'><span><b>'+m[1]+(done?' <i class="tg">입력됨</i>':'')+'</b>'+
+        '<span class="cfm">'+esc(list.join(', '))+'</span></span></label>';
+    });
+  }
+  h+='<div class="actions"><button type="button" class="btn ghost" data-cdo="file">다른 달 식단표 불러오기</button><span class="sp"></span>'+
+    '<button type="button" class="btn ghost" data-cdo="close">닫기</button>'+(any?'<button type="submit" class="btn primary">반영</button>':'')+'</div>';
+  $('cafeForm').innerHTML=h; $('cafeDlg').showModal();
+}
+$('cafeForm').addEventListener('submit',function(e){
+  e.preventDefault(); var f=e.target.elements, c=S.diet.cafe[LD], n=[];
+  ['b','l'].forEach(function(m){
+    if(!f[m]||!f[m].checked||!c||!c[m]) return;
+    var main=cafeMain(c[m]).join(' · '), sl=dayMk(LD).m[m];
+    if(String(sl.t||'').indexOf(main)<0) sl.t=sl.t?sl.t+' + '+main:main;
+    sl.s='o'; n.push(MEALN[m]);
+  });
+  $('cafeDlg').close();
+  if(n.length){save();renderLogTop();renderLt();toast(n.join('·')+'에 구내식당 메뉴를 넣었습니다.');}
+});
+$('cafeDlg').addEventListener('click',function(e){
+  var a=e.target.dataset&&e.target.dataset.cdo;
+  if(e.target===$('cafeDlg')||a==='close'){$('cafeDlg').close();return;}
+  if(a==='file'){$('cafeDlg').close();$('cafeFile').click();}
+});
 function cafeImport(txt){
   var d; try{d=JSON.parse(txt);}catch(e){toast('식단 파일 형식이 아닙니다.');return;}
   if(!d||d.type!=='cafeteria'||!d.days||typeof d.days!=='object'){toast('구내식당 식단 파일이 아닙니다.');return;}
@@ -2081,7 +2133,7 @@ $('v-log').addEventListener('click',function(e){
     save(); renderLogTop(); renderLt(); return;
   }
   if(b.id==='cafeFileBtn'){$('cafeFile').click();return;}
-  if(d.cafeopen){$('cafeFile').click();return;}
+  if(d.cafeopen){ if(Object.keys(S.diet.cafe).some(function(k){return k.slice(0,7)===LD.slice(0,7);})) openCafeDlg(); else $('cafeFile').click(); return;}
   if(b.id==='cafePaste'){var tx=$('cafeTxt').value.trim(); if(tx) cafeImport(tx); return;}
   if(d.cafrm){
     if(!b.dataset.armed){b.dataset.armed='1';b.textContent='삭제?';b.style.color='var(--warn)';return;}
@@ -2167,6 +2219,10 @@ document.querySelector('main').addEventListener('click',function(e){
   var f=e.target.closest('[data-fav]');
   if(f){var r=byId(f.dataset.fav);if(r){r.fav=!r.fav;save();renderAll();}return;}
   var o=e.target.closest('[data-open]'); if(o) openDetail(o.dataset.open);
+});
+$('rSort').addEventListener('click',function(e){
+  var b=e.target.closest('[data-rsort]'); if(!b) return;
+  F.sort=b.dataset.rsort; $('fSort').value=F.sort; renderGrid(); renderHome();
 });
 $('cats').addEventListener('click',function(e){
   var d=e.target.dataset;
