@@ -441,6 +441,19 @@ details.legend p{margin:6px 0 0}
 .cfi .tg{font-style:normal;font-size:.72rem;font-weight:500;padding:0 7px;border-radius:99px;background:var(--green-bg);color:var(--accent);margin-left:4px}
 #rSort{align-items:center}
 #rSort .sl{flex:none;font-size:.78rem;color:var(--soft);margin-right:2px}
+/* 레시피 목록 — PC·태블릿도 한 줄 목록형 (여러 열) */
+@media (min-width:721px){
+  #grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 10px}
+  #grid .card{display:flex;align-items:center;gap:8px;padding:7px 40px 7px 11px;min-height:42px;border-radius:10px;box-shadow:none;border:1px solid var(--line)}
+  #grid .card .cat{flex:none;font-size:.68rem;color:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-weight:500}
+  #grid .card h3{flex:1 1 0;min-width:0;font-size:.8rem;margin:0;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #grid .card .meta{flex:none;display:inline;font-size:.76rem}
+  #grid .star{font-size:1rem}
+  #grid .ml{display:none}
+  #grid .card:hover{transform:none;box-shadow:none;border-color:var(--accent)}
+  #grid .star{top:50%;right:2px;transform:translateY(-50%);padding:10px}
+  #grid .match{flex:1 1 100%;margin-top:2px}
+}
 /* 참 잘했어요 도장 — 칸을 덮고 아래 내용은 흐리게 */
 .cal .c{position:relative;overflow:hidden}
 .cal .c.good>*:not(.stamp){opacity:.28}
