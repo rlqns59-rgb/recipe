@@ -476,7 +476,6 @@ details.legend p{margin:6px 0 0}
       <button role="tab" data-tab="log" aria-selected="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v15H5zM5 9.5h14M9 3v4M15 3v4M9 14.5l2 2 4-4"/></svg><span>기록</span></button>
       <button role="tab" data-tab="recipes" aria-selected="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5v13c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5zM12 6v13.5"/></svg><span>레시피</span></button>
       <button role="tab" data-tab="pantry" aria-selected="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM6 10h12M9.5 6v1.5M9.5 13v3"/></svg><span>재료로 찾기</span></button>
-      <button role="tab" data-tab="shop" aria-selected="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2.5l2 11h10l2-8H7M9.5 19.5h.01M16.5 19.5h.01"/></svg><span>장보기<span class="count" id="cartCount" hidden>0</span></span></button>
       <button role="tab" data-tab="notes" aria-selected="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4"/></svg><span>메모</span></button>
     </nav>
 
@@ -488,14 +487,18 @@ details.legend p{margin:6px 0 0}
       </div>
       <div id="hSug"></div>
       <div class="kpis" id="kpis"></div>
-      <div class="panel"><div class="sec"><h2>오늘 먹을 것</h2><span class="cnt" id="tdCnt">0</span><button class="mini" id="tdClear">전체 해제</button></div>
+      <div class="panel" data-fold="td" data-def="1"><div class="sec fold" role="button" tabindex="0"><span class="fa">▸</span><h2>오늘 먹을 것</h2><span class="cnt" id="tdCnt">0</span><button class="mini" id="tdClear">전체 해제</button></div>
+        <div class="fb" hidden>
         <div id="tdList"></div>
         <div class="hfoot"><button class="btn go" id="tdCart">재료 장볼 목록에 담기</button><button class="btn" data-goto="recipes">레시피에서 고르기</button></div>
+        </div>
       </div>
-      <div class="panel"><div class="sec"><h2>장볼 목록</h2><span class="cnt" id="byCnt">0</span><span class="sum" id="bySum"></span><button class="mini" id="byClear">비우기</button></div>
+      <div class="panel" data-fold="by" data-def="1"><div class="sec fold" role="button" tabindex="0"><span class="fa">▸</span><h2>장볼 목록</h2><span class="cnt" id="byCnt">0</span><span class="sum" id="bySum"></span><button class="mini" id="byClear">비우기</button></div>
+        <div class="fb" hidden>
         <ul class="hl hl2" id="byList"></ul>
         <form class="arow" id="byForm"><input type="text" id="byName" placeholder="직접 입력 (예: 우유 1L)" aria-label="장볼 항목"><button class="btn primary">추가</button></form>
         <div class="hfoot"><button class="btn go" id="byMove">체크한 것 → 내 식자재</button><button class="btn" id="byCopy">목록 복사</button></div>
+        </div>
       </div>
 
       <div class="panel" data-fold="pn"><div class="sec fold" role="button" tabindex="0"><span class="fa">▸</span><h2>내 식자재</h2><span class="cnt" id="pnCnt">0</span><button class="mini" data-goto="pantry">전체</button></div>
@@ -571,20 +574,6 @@ details.legend p{margin:6px 0 0}
       </div>
     </section>
 
-    <section id="v-shop" hidden>
-      <div class="two">
-        <div class="panel">
-          <h2>담은 레시피</h2>
-          <div id="cartList"></div>
-        </div>
-        <div class="panel">
-          <h2 style="display:flex;justify-content:space-between;align-items:center;gap:10px">살 것
-            <span><button class="btn small ghost" id="copyBtn">목록 복사</button>
-            <button class="btn small ghost" id="clearBtn">비우기</button></span></h2>
-          <ul class="shop" id="shopList"></ul>
-        </div>
-      </div>
-    </section>
 
     <section id="v-notes" hidden>
       <div class="panel">
@@ -1154,9 +1143,10 @@ function renderDetail(){
       return '<li><span class="st">'+stars(v.s)+'</span><span class="tx">'+esc(v.t)+'</span><span class="dt">'+esc(v.d)+'</span>'+
         '<button data-rvdel="'+i+'" aria-label="후기 삭제">×</button></li>';}).join('')+'</ul>'+
     (r.raw?'<h4>입력 원문</h4><pre class="raw">'+esc(r.raw)+'</pre>':'')+
-    '<div class="actions"><button class="btn primary" data-act="cart">장보기에 담기 ('+sv+'인분)</button>'+
+    '<div class="actions">'+
     (pickMeal?'<div class="mealpick"><span>언제 드세요?</span>'+MEALS.map(function(m){return '<button class="btn" data-meal="'+m[0]+'">'+m[1]+'</button>';}).join('')+'</div>':'')+
-    '<button class="btn" data-act="today">'+(S.today[r.id]?'오늘 빼기'+(S.today[r.id].m?' ('+MEALN[S.today[r.id].m]+')':''):(pickMeal?'선택 취소':'오늘 먹기'))+'</button>'+
+    '<button class="btn'+(S.today[r.id]||pickMeal?'':' primary')+'" data-act="today">'+(S.today[r.id]?'오늘 빼기'+(S.today[r.id].m?' ('+MEALN[S.today[r.id].m]+')':''):(pickMeal?'선택 취소':'오늘 먹기'))+'</button>'+
+    '<button class="btn" data-act="cart">장볼 목록에 담기</button>'+
     '<span class="sp"></span><button class="btn" data-act="edit">수정</button>'+
     '<button class="btn ghost" data-act="del">삭제</button><button class="btn ghost" data-act="close">닫기</button></div>';
 }
@@ -1319,43 +1309,23 @@ function shopItems(){
   });
   return order.map(function(k){return map[k];});
 }
-function renderShop(){
-  S.cart=S.cart.filter(function(c){return byId(c.id);});
-  var n=S.cart.length; $('cartCount').hidden=!n; $('cartCount').textContent=n;
-  $('cartList').innerHTML=n?S.cart.map(function(c,idx){
-    var r=byId(c.id);
-    return '<div class="row"><span>'+esc(r.name)+'</span><span style="display:flex;gap:8px;align-items:center">'+
-      '<span class="seg">'+svOpts(r).map(function(o){return '<button data-csv="'+idx+':'+o[0]+'" aria-pressed="'+(c.sv===o[0])+'">'+o[1]+'</button>';}).join('')+'</span>'+
-      '<button class="btn small ghost" data-crm="'+idx+'" aria-label="'+esc(r.name)+' 빼기">×</button></span></div>';}).join(''):
-    '<p class="note" style="margin:0">레시피 상세 화면에서 「장보기에 담기」를 누르면 재료가 합산됩니다.</p>';
-  var items=shopItems();
-  $('shopList').innerHTML=items.length?items.map(function(i){
-    var done=!!S.checked[i.k];
-    return '<li class="'+(done?'done':'')+'"><input type="checkbox" data-chk="'+esc(i.k)+'"'+(done?' checked':'')+' aria-label="'+esc(i.n)+'">'+
-      '<span>'+esc(i.n)+'</span><span class="qty">'+esc(i.q==null?(i.u||''):fmtQ(i.q,i.u)+(i.u||''))+'</span></li>';}).join(''):
-    '<li style="border:0;color:var(--soft)">담은 레시피가 없습니다.</li>';
+/* 레시피 재료를 홈 「장볼 목록」에 담는다 (기본 양념·가진 재료·이미 담긴 것은 제외) */
+function addToBuy(r,servings){
+  var mult=(servings||1)/(r.base||1), have={}, add=0;
+  S.buy.forEach(function(b){have[norm(String(b.n).split(/\s+/)[0])]=1;});
+  r.ings.forEach(function(i){
+    if(isStaple(i.n)||has(i.n)||have[norm(String(i.n).split(/\s+/)[0])]) return;
+    have[norm(String(i.n).split(/\s+/)[0])]=1;
+    S.buy.push({n:i.n+(i.q==null?(i.u?' '+i.u:''):' '+amt(i,mult)),s:r.name,d:0}); add++;
+  });
+  return add;
 }
-$('cartList').addEventListener('click',function(e){
-  var d=e.target.dataset;
-  if(d.csv){var p=d.csv.split(':');S.cart[+p[0]].sv=+p[1];}
-  else if(d.crm!=null){S.cart.splice(+d.crm,1);}
-  else return;
-  save();renderShop();
-});
-$('shopList').addEventListener('change',function(e){
-  var k=e.target.dataset.chk; if(k==null) return;
-  if(e.target.checked) S.checked[k]=1; else delete S.checked[k];
-  save();renderShop();
-});
-$('clearBtn').addEventListener('click',function(){S.cart=[];S.checked={};save();renderShop();toast('장보기 목록을 비웠습니다.');});
-$('copyBtn').addEventListener('click',function(){
-  var items=shopItems().filter(function(i){return !S.checked[i.k];});
-  if(!items.length){toast('복사할 항목이 없습니다.');return;}
-  var text=items.map(function(i){return '- '+i.n+' '+(i.q==null?(i.u||''):fmtQ(i.q,i.u)+(i.u||''));}).join('\n');
-  try{navigator.clipboard.writeText(text).then(function(){toast('복사했습니다.');},function(){toast('복사하지 못했습니다.');});}
-  catch(err){toast('복사하지 못했습니다.');}
-});
-
+/* 예전 장보기 탭에 담아 둔 레시피는 장볼 목록으로 옮긴다 */
+function migrateCart(){
+  if(!Array.isArray(S.cart)||!S.cart.length) return;
+  S.cart.forEach(function(c){var r=byId(c.id); if(r) addToBuy(r,c.sv);});
+  S.cart=[]; S.checked={}; save();
+}
 /* ---------- 홈 대시보드 ---------- */
 function todayIds(){return Object.keys(S.today).filter(function(id){return byId(id);});}
 function pnParts(p){var m=String(p).trim().match(/^(\S+)\s*(.*)$/);return m?[m[1],m[2]]:[String(p),''];}
@@ -2218,7 +2188,7 @@ $('v-log').addEventListener('submit',function(e){
 document.addEventListener('visibilitychange',function(){ if(!document.hidden){ rollToday(); renderAll(); } });
 
 /* ---------- 공통 이벤트 ---------- */
-var TABS=['home','log','recipes','pantry','shop','notes'];
+var TABS=['home','log','recipes','pantry','notes'];
 function goTab(name){
   document.querySelectorAll('nav button[data-tab]').forEach(function(b){b.setAttribute('aria-selected',b.dataset.tab===name);});
   TABS.forEach(function(v){$('v-'+v).hidden=v!==name;});
@@ -2265,9 +2235,8 @@ $('detail').addEventListener('click',function(e){
   }
   else if(d.act==='edit') openEditor(r);
   else if(d.act==='cart'){
-    var c=S.cart.filter(function(x){return x.id===r.id;})[0];
-    if(c) c.sv=sv; else S.cart.push({id:r.id,sv:sv});
-    save();renderShop();toast('장보기에 담았습니다.');
+    var n=addToBuy(r,sv); save();renderHome();
+    toast(n?n+'개를 장볼 목록에 담았습니다. (가진 재료·기본 양념 제외)':'새로 담을 재료가 없습니다.');
   }
   else if(d.act==='del'){
     if(!e.target.dataset.armed){e.target.dataset.armed='1';e.target.textContent='한 번 더 누르면 삭제';e.target.style.color='var(--warn)';return;}
@@ -2392,7 +2361,7 @@ $('syncBtn').addEventListener('click',function(){
     else if(err&&err.code!=='auth/popup-closed-by-user') toast('로그인에 실패했습니다: '+(err.code||''));
   });
 });
-function renderAll(){rollToday();renderLog();renderCats();renderGrid();renderPantry();renderShop();renderHome();renderNotes();}
+function renderAll(){rollToday();renderLog();renderCats();renderGrid();renderPantry();migrateCart();renderHome();renderNotes();}
 $('fSort').value=F.sort;
 $('ntForm').elements.d.value=ymd();
 renderAll();
