@@ -151,6 +151,11 @@ dialog::backdrop{background:rgba(42,36,32,.5)}
 .steps li{padding:4px 0}
 .memo{background:var(--warn-bg);border-radius:8px;padding:10px 14px;margin-top:16px;font-size:.94rem}
 .note{color:var(--soft);font-size:.85rem;margin:8px 0 0}
+.ocrbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 2px}
+.ocrbar .btn{font-size:.84rem;padding:5px 11px;background:var(--green-bg);border-color:transparent;color:var(--accent);font-weight:600}
+.ocrbar .btn:disabled{opacity:.55}
+.ocrmsg{font-size:.8rem;color:var(--soft)}
+.ver{text-align:center;font-size:.72rem;color:var(--soft);opacity:.7;padding:6px 0 10px}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:24px}
 .actions .sp{flex:1}
 .form{display:grid;gap:12px}
@@ -631,6 +636,7 @@ details.legend p{margin:6px 0 0}
       <button class="btn small ghost" id="importBtn">백업 가져오기</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
+    <div class="ver">v2026.12.09-1</div>
   </footer>
 </div>
 
@@ -1179,7 +1185,9 @@ function openEditor(r){
     '</div>'+
     '<label>재료 — 한 줄에 하나씩 「재료명 양 단위」 (예: 양파 1/2 개, 소금 약간)'+
       '<textarea name="ings" rows="7" required>'+esc(r.ings.map(ingLine).join('\n'))+'</textarea></label>'+
+    ocrBar('i','재료 이미지 첨부')+
     '<label>만드는 법 — 한 줄에 한 단계<textarea name="steps" rows="6">'+esc(r.steps.join('\n'))+'</textarea></label>'+
+    ocrBar('s','만드는 법 이미지 첨부')+
     '<label>메모 (선택)<textarea name="memo" rows="2">'+esc(r.memo)+'</textarea></label>'+
     '<label>원문 (선택) — 옮겨 적기 전의 글을 그대로 보관합니다<textarea name="raw" rows="4" placeholder="노션·블로그에서 복사한 원문을 그대로 붙여 넣으십시오.">'+esc(r.raw||'')+'</textarea></label>'+
     '<div class="cols" style="grid-template-columns:2fr 1fr"><label>참고 링크 (선택)<input type="text" name="link" inputmode="url" value="'+esc(r.link||'')+'"></label>'+
@@ -1188,7 +1196,121 @@ function openEditor(r){
     '<button type="submit" class="btn primary">저장</button></div>';
   $('editor').showModal();
 }
-$('editForm').addEventListener('click',function(e){if(e.target.dataset.act==='cancel') $('editor').close();});
+$('editForm').addEventListener('click',function(e){
+  var d=e.target.dataset;
+  if(d.act==='cancel') $('editor').close();
+  else if(d.act==='ocr'){ var fi=$('ocrFile_'+d.k); if(fi) fi.click(); }
+});
+$('editForm').addEventListener('change',function(e){
+  var m=/^ocrFile_([is])$/.exec(e.target.id||''); if(!m) return;
+  var files=Array.prototype.slice.call(e.target.files||[]); e.target.value='';
+  if(files.length) ocrRun(m[1],files);
+});
+
+/* ---------- 캡처 이미지 → 재료·만드는 법 (사이트 안 글자 인식, 무료) ---------- */
+var OCR_SRC='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js', ocrBusy=false;
+var OCR_HINT={i:'재료 캡처를 고르면 위 칸에 한 줄씩 채웁니다',s:'만드는 법 캡처를 고르면 위 칸에 단계별로 채웁니다'};
+function ocrBar(k,label){
+  return '<div class="ocrbar"><button type="button" class="btn" data-act="ocr" data-k="'+k+'">'+label+'</button>'+
+    '<span class="ocrmsg" id="ocrMsg_'+k+'">'+OCR_HINT[k]+'</span>'+
+    '<input type="file" id="ocrFile_'+k+'" accept="image/*" multiple hidden></div>';
+}
+function ocrLib(){
+  if(window.Tesseract) return Promise.resolve(window.Tesseract);
+  return new Promise(function(ok,no){
+    var sc=document.createElement('script'); sc.src=OCR_SRC;
+    sc.onload=function(){ window.Tesseract?ok(window.Tesseract):no(new Error('load')); };
+    sc.onerror=function(){ no(new Error('load')); };
+    document.head.appendChild(sc);
+  });
+}
+/* 작은 캡처는 키우고, 흑백으로 바꾸고, 어두운 화면은 반전해 인식률을 올린다 */
+function ocrPrep(file){
+  return new Promise(function(ok,no){
+    var url=URL.createObjectURL(file), img=new Image();
+    img.onload=function(){
+      var w=img.naturalWidth, h=img.naturalHeight, k=w<1400?Math.min(2,2400/w):1;
+      k=Math.min(k,Math.sqrt(16e6/(w*h)));
+      var c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k));
+      var x=c.getContext('2d'); x.drawImage(img,0,0,c.width,c.height);
+      var d=x.getImageData(0,0,c.width,c.height), px=d.data, sum=0, i, g;
+      for(i=0;i<px.length;i+=4){ g=.299*px[i]+.587*px[i+1]+.114*px[i+2]; px[i]=px[i+1]=px[i+2]=g; sum+=g; }
+      if(sum/(px.length/4)<110) for(i=0;i<px.length;i+=4){ px[i]=px[i+1]=px[i+2]=255-px[i]; }
+      x.putImageData(d,0,0); URL.revokeObjectURL(url); ok(c);
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); no(new Error('img')); };
+    img.src=url;
+  });
+}
+var OCR_Q='(?:\\d+(?:[./]\\d+)?(?:~\\d+(?:[./]\\d+)?)?\\s*(?:큰술|작은술|숟가락|스푼|티스푼|컵|개|kg|g|ml|mL|L|cc|T|t|쪽|알|장|줌|꼬집|봉지|봉|대|모|팩|캔|마리|줄기|송이|토막|조각|인분)?|약간|조금|적당량|적당히|넉넉히|듬뿍|취향껏)';
+var OCR_HEAD=/^[\[【<〈(■●▶#*\s]*(?:필요한\s*)?(?:주\s*재료|부\s*재료|재료|양념장?\s*재료|양념장?|소스|드레싱|만드는\s*(?:법|방법)|만들기|조리\s*(?:법|방법|순서)|레시피|과정)\s*[\]】>〉)]?\s*[:：]?\s*(?:\(?\s*\d+\s*인분\s*\)?)?$/;
+function ocrClean(s){
+  s=s.replace(/[|｜]/g,' ').replace(/[·•∙.…‥]{3,}/g,' ').replace(/\s+/g,' ').trim();
+  var t=s.split(' '), one=t.filter(function(w){return /^[가-힣]$/.test(w);}).length;
+  if(t.length>=3&&one/t.length>.5) s=s.replace(/([가-힣]) (?=[가-힣])/g,'$1');  /* 「양 파」처럼 글자마다 띄운 줄 */
+  return s;
+}
+function ocrLines(text){
+  return text.split(/\n/).map(ocrClean).filter(function(s){ return s&&/[가-힣a-zA-Z0-9]/.test(s)&&!OCR_HEAD.test(s); });
+}
+function ocrIngs(text){
+  var out=[], qre=new RegExp('^'+OCR_Q+'$');
+  ocrLines(text).forEach(function(s){
+    s=s.replace(/^[-•·*●○▪■◆▶▷✓✔☐□\s]+/,'').replace(/[()（）\[\]:：]/g,' ').replace(/([가-힣a-zA-Z])(\d)/g,'$1 $2').replace(/\s+/g,' ').trim();
+    s.split(/\s*[,，、]\s*/).forEach(function(x){
+      /* 「양파 1개 대파 1대」처럼 한 줄에 여러 재료가 붙은 경우 나눈다 */
+      var t=x.split(' '), cur=[], parts=[];
+      t.forEach(function(w,i){ cur.push(w); if(qre.test(w)&&i<t.length-1&&/^[가-힣]/.test(t[i+1])&&!qre.test(t[i+1])){ parts.push(cur.join(' ')); cur=[]; } });
+      if(cur.length) parts.push(cur.join(' '));
+      parts.forEach(function(y){ y=y.trim(); if(y&&y.length<=40&&/[가-힣]/.test(y)) out.push(y); });
+    });
+  });
+  return out;
+}
+function ocrSteps(text){
+  var out=[], NUM=/^(?:\d{1,2}\s*[.)]|[①-⑳]|STEP\s*\d+\s*[.:)]?)\s*/i;
+  ocrLines(text).forEach(function(s){
+    var num=NUM.test(s); s=s.replace(NUM,'').trim(); if(!s) return;
+    var last=out[out.length-1];
+    if(last!=null&&!num&&!/(?:[.!?]|다|요)$/.test(last)) out[out.length-1]=last+' '+s;  /* 화면에서 줄바꿈된 문장은 이어 붙인다 */
+    else out.push(s);
+  });
+  return out;
+}
+function ocrRun(k,files){
+  if(ocrBusy){ toast('이전 이미지를 읽는 중입니다.'); return; }
+  ocrBusy=true;
+  var btns=[].slice.call($('editForm').querySelectorAll('[data-act="ocr"]')), out=[], wk=null;
+  function say(t){ var m=$('ocrMsg_'+k); if(m) m.textContent=t||OCR_HINT[k]; }
+  btns.forEach(function(b){ b.disabled=true; });
+  say('글자 인식 도구를 불러오는 중… (처음 한 번은 수십 초 걸립니다)');
+  ocrLib().then(function(T){
+    return T.createWorker('kor',1,{logger:function(m){
+      if(!m||m.progress==null) return;
+      if(m.status==='recognizing text') say('글자 읽는 중… '+Math.round(m.progress*100)+'%');
+      else if(/load/.test(m.status||'')) say('한글 인식 데이터 준비 중… '+Math.round(m.progress*100)+'%');
+    }});
+  }).then(function(w){
+    wk=w;
+    return files.reduce(function(pr,file,i){
+      return pr.then(function(){ if(files.length>1) say((i+1)+'/'+files.length+'번째 이미지 준비 중…'); return ocrPrep(file); })
+        .then(function(c){ return wk.recognize(c); })
+        .then(function(r){ out.push(r&&r.data&&r.data.text||''); });
+    },Promise.resolve());
+  }).then(function(){
+    if(!$('editor').open) return;
+    var f=$('editForm').elements, text=out.join('\n'), arr=k==='i'?ocrIngs(text):ocrSteps(text), el=k==='i'?f.ings:f.steps;
+    if(!arr.length){ toast('이미지에서 글자를 찾지 못했습니다.'); return; }
+    el.value=(el.value.trim()?el.value.replace(/\s+$/,'')+'\n':'')+arr.join('\n');
+    f.raw.value=(f.raw.value.trim()?f.raw.value.replace(/\s+$/,'')+'\n\n':'')+text.trim();
+    toast((k==='i'?'재료 '+arr.length+'줄을':'만드는 법 '+arr.length+'단계를')+' 채웠습니다. 저장 전에 한 번 확인해 주십시오.');
+  }).catch(function(e){
+    toast(e&&e.message==='load'?'글자 인식 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주십시오.':'이미지를 읽지 못했습니다.');
+  }).then(function(){
+    if(wk) wk.terminate();
+    ocrBusy=false; say(''); btns.forEach(function(b){ b.disabled=false; });
+  });
+}
 $('editForm').addEventListener('submit',function(e){
   e.preventDefault();
   var f=e.target.elements;
