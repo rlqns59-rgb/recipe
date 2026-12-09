@@ -222,6 +222,7 @@ ul.hl .tg{flex:none;font-size:.73rem;color:var(--accent);background:var(--green-
 .nt{padding:11px 13px;border-left:3px solid var(--accent);border-radius:9px;background:var(--press);margin-bottom:8px}
 .nt .d{font-size:.78rem;color:var(--soft);display:flex;gap:6px;align-items:center}
 .nt .d .act{margin-left:auto;border:0;background:none;color:var(--soft);font-size:.8rem;padding:2px 4px}
+.nt .d .act+.act{margin-left:0}
 .nt p{margin:3px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
 .nt .lk{display:inline-block;margin-top:5px;font-size:.77rem;color:var(--accent);background:var(--card);border:0;padding:1px 9px;border-radius:99px}
 .sortbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
@@ -493,7 +494,7 @@ details.legend p{margin:6px 0 0}
       <div class="panel" data-fold="td" data-def="1"><div class="sec fold" role="button" tabindex="0"><span class="fa">▸</span><h2>오늘 먹을 것</h2><span class="cnt" id="tdCnt">0</span><button class="mini" id="tdClear">전체 해제</button></div>
         <div class="fb" hidden>
         <div id="tdList"></div>
-        <div class="hfoot"><button class="btn go" id="tdCart">재료 장볼 목록에 담기</button><button class="btn" data-goto="recipes">레시피에서 고르기</button></div>
+        <div class="hfoot"><button class="btn go" data-goto="recipes">레시피에서 고르기</button><button class="btn" id="tdCart">재료 장볼 목록에 담기</button></div>
         </div>
       </div>
       <div class="panel" data-fold="by" data-def="1"><div class="sec fold" role="button" tabindex="0"><span class="fa">▸</span><h2>장볼 목록</h2><span class="cnt" id="byCnt">0</span><span class="sum" id="bySum"></span><button class="mini" id="byClear">비우기</button></div>
