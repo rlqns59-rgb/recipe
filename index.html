@@ -269,6 +269,7 @@ button.wkgh .gc{margin-left:auto;font-weight:400;font-size:.74rem}
 .wkmiss input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--accent)}
 .wkmiss span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wkmiss label.done span{color:var(--soft)}
+#syncBtn.warn{border-color:#c0392b;color:#c0392b;font-weight:700}
 .bkl{list-style:none;margin:6px 0 0;padding:0}
 .bkl li{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid var(--line)}
 .bkl li>div{flex:1;min-width:0}
@@ -726,7 +727,7 @@ details.legend p{margin:6px 0 0}
       <button class="btn small ghost" id="importBtn">백업 가져오기</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
-    <div class="ver">v2026.12.11-2</div>
+    <div class="ver">v2026.12.11-3</div>
   </footer>
 </div>
 
@@ -2751,31 +2752,118 @@ function mergeFirst(remote){
   remote.sty=S.sty;remote.pal=S.pal;remote.dark=S.dark;remote.fold=S.fold;remote.pseed=1;
   return remote;
 }
-function pushNow(){
+/* ===== 동기화: 덮어쓰지 않고 합치기 =====
+   - 이 기기에서 바꾼 것은 '올릴 것 있음' 표시를 남기고(브라우저를 닫아도 유지), 올라갈 때까지 계속 시도
+   - 올릴 때: 그사이 클라우드가 바뀌었으면 덮어쓰지 않고 합친 뒤 올림 (트랜잭션)
+   - 받을 때: 이 기기에 못 올린 변경이 있으면 덮어쓰지 않고 합침
+   - 합치기 = 마지막으로 맞춘 기준본과 비교해, 양쪽에서 더하거나 고치거나 지운 것을 모두 반영 */
+var BASE_K='handu-base', BTS_K='handu-base-ts', DIRTY_K='handu-dirty', pushing=false, editSeq=0, warnedLogin=false;
+function getBase(){ try{ var v=localStorage.getItem(BASE_K); return v?JSON.parse(v):null; }catch(e){ return null; } }
+function setBase(str,ts){ try{ localStorage.setItem(BTS_K,String(ts||0)); localStorage.setItem(BASE_K,str); }catch(e){ try{ localStorage.removeItem(BASE_K); }catch(_){} } }
+function baseTs(){ return +(localStorage.getItem(BTS_K)||0); }
+function isDirty(){ return localStorage.getItem(DIRTY_K)==='1'; }
+function setDirty(v){ try{ if(v) localStorage.setItem(DIRTY_K,'1'); else localStorage.removeItem(DIRTY_K); }catch(e){} syncLabel(); }
+function syncLabel(){
   if(!cloud.user) return;
-  setSync('저장 중…');
-  cloud.db.collection('recipebook').doc(cloud.user.uid).set({data:JSON.stringify(S),ts:S.ts||0})
-    .then(function(){setSync('동기화됨');}).catch(function(){setSync('동기화 오류');});
+  var d=isDirty(); setSync(pushing?'올리는 중…':d?'이 기기에만 저장됨':'동기화됨');
+  $('syncBtn').classList.toggle('warn',d&&!pushing);
 }
-onSave=function(){ if(!cloud.user) return; clearTimeout(cloud.timer); cloud.timer=setTimeout(pushNow,800); };
+function jeq(a,b){ return a===b||JSON.stringify(a)===JSON.stringify(b); }
+function isObj(v){ return !!v&&typeof v==='object'&&!Array.isArray(v); }
+var TS_KEYS={ts:1,upd:1,vw:1};
+function merge3(b,l,r,key){
+  if(jeq(l,b)) return r;
+  if(jeq(r,b)) return l;
+  if(jeq(l,r)) return l;
+  if(Array.isArray(l)&&Array.isArray(r)) return mergeArr(Array.isArray(b)?b:[],l,r);
+  if(isObj(l)&&isObj(r)){
+    var bo=isObj(b)?b:{}, o={}, ks={};
+    Object.keys(l).concat(Object.keys(r)).forEach(function(k){ks[k]=1;});
+    Object.keys(ks).forEach(function(k){ var v=merge3(bo[k],l[k],r[k],k); if(v!==undefined) o[k]=v; });
+    return o;
+  }
+  if(typeof l==='number'&&typeof r==='number'&&TS_KEYS[key]) return Math.max(l,r);
+  if(l===undefined) return r;   /* 한쪽은 지우고 다른 쪽은 고쳤으면 고친 쪽을 살림 */
+  if(r===undefined) return l;
+  return l;                     /* 같은 칸을 양쪽에서 다르게 고쳤으면 이 기기 값 */
+}
+function idList(a){ return a.every(function(x){return isObj(x)&&x.id!=null;}); }
+function mergeArr(b,l,r){
+  if((l.length||r.length)&&idList(l)&&idList(r)&&idList(b)){
+    var bm={},lm={},rm={},seen={},head=[],order=[];
+    b.forEach(function(x){bm[x.id]=x;}); l.forEach(function(x){lm[x.id]=x;}); r.forEach(function(x){rm[x.id]=x;});
+    r.forEach(function(x){ if(!lm[x.id]&&!bm[x.id]&&!seen[x.id]){ seen[x.id]=1; head.push(x.id); } });  /* 다른 기기에서 새로 넣은 것은 앞에 */
+    l.forEach(function(x){ if(!seen[x.id]){ seen[x.id]=1; order.push(x.id); } });
+    r.forEach(function(x){ if(!seen[x.id]){ seen[x.id]=1; order.push(x.id); } });
+    var out=[]; head.concat(order).forEach(function(id){ var v=merge3(bm[id],lm[id],rm[id],'id'); if(v!==undefined) out.push(v); });
+    return out;
+  }
+  var K=function(x){return JSON.stringify(x);}, bk={}, lk={}, rk={};
+  b.forEach(function(x){bk[K(x)]=1;}); l.forEach(function(x){lk[K(x)]=1;}); r.forEach(function(x){rk[K(x)]=1;});
+  return l.filter(function(x){ return rk[K(x)]||!bk[K(x)]; })
+    .concat(r.filter(function(x){ return !lk[K(x)]&&!bk[K(x)]; }));
+}
+function docRef(){ return cloud.db.collection('recipebook').doc(cloud.user.uid); }
+function pushNow(){
+  if(!cloud.user||!isDirty()){ syncLabel(); return; }
+  if(pushing){ cloud.again=1; return; }
+  pushing=true; cloud.again=0; syncLabel();
+  var seq=editSeq, snap=JSON.parse(JSON.stringify(S)), w=null, merged=false;
+  cloud.db.runTransaction(function(tx){
+    return tx.get(docRef()).then(function(doc){
+      var out=snap, rts=doc.exists?(doc.data().ts||0):0; merged=false;
+      if(doc.exists&&rts!==baseTs()){
+        var rd=null; try{ rd=JSON.parse(doc.data().data); }catch(e){}
+        if(rd&&Array.isArray(rd.recipes)){ out=merge3(getBase()||{},snap,rd); merged=true; }
+      }
+      var ts=Math.max(Date.now(),rts+1);
+      w={ts:ts,obj:Object.assign({},out,{ts:ts})}; w.str=JSON.stringify(w.obj);
+      tx.set(docRef(),{data:w.str,ts:ts});
+    });
+  }).then(function(){
+    pushing=false;
+    var cur=(seq===editSeq)?w.obj:merge3(snap,S,w.obj);   /* 올리는 사이에 또 바꾼 것도 살림 */
+    if(merged||seq!==editSeq){ S=cur; fixNew(S); }
+    S.ts=w.ts; setBase(w.str,w.ts); localWrite();
+    if(seq===editSeq) setDirty(0); else { syncLabel(); pushNow(); }
+    if(merged){ applyLook(); renderAll(); toast('다른 기기에서 바뀐 내용과 합쳐서 저장했습니다.'); }
+    if(cloud.again) pushNow();
+  }).catch(function(){ pushing=false; syncLabel(); });
+}
+onSave=function(){
+  editSeq++; setDirty(1);
+  if(!cloud.user){ if(cloud.auth&&!warnedLogin){ warnedLogin=true; toast('로그인되어 있지 않아 이 기기에만 저장됩니다.'); } return; }
+  clearTimeout(cloud.timer); cloud.timer=setTimeout(pushNow,300);
+};
+/* 화면을 끄거나 다른 앱으로 넘어가는 순간 바로 올리기, 다시 연결되면 다시 시도 */
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden'){ clearTimeout(cloud.timer); pushNow(); } else if(isDirty()) pushNow(); });
+window.addEventListener('pagehide',function(){ clearTimeout(cloud.timer); pushNow(); });
+window.addEventListener('online',function(){ pushNow(); });
+setInterval(function(){ if(isDirty()&&!pushing) pushNow(); },20000);
 function onRemote0(doc){
   if(doc.metadata&&doc.metadata.hasPendingWrites) return;
-  if(!doc.exists){ S.ts=Date.now(); localWrite(); localStorage.setItem('handu-synced','1'); pushNow(); return; }
+  if(!doc.exists){ localStorage.setItem('handu-synced','1'); setDirty(1); pushNow(); return; }
   var r=doc.data(), d; try{d=JSON.parse(r.data);}catch(e){return;}
   if(!d||!Array.isArray(d.recipes)) return;
-  var first=!localStorage.getItem('handu-synced');
-  if(first){
+  var rts=r.ts||0;
+  if(!localStorage.getItem('handu-synced')){
     bkLocal('첫 동기화 전 이 기기 데이터');
     S=Object.assign({},S,mergeFirst(Object.assign({cats:[],seen:[]},d)));
-    fixNew(S); mergeSeeds(true); S.ts=Date.now(); localWrite(); localStorage.setItem('handu-synced','1');
-    applyLook(); renderAll(); pushNow(); toast('이 기기의 내용과 합쳐서 동기화했습니다.'); return;
+    fixNew(S); mergeSeeds(true); localWrite(); localStorage.setItem('handu-synced','1'); setBase(r.data,rts);
+    applyLook(); renderAll(); setDirty(1); pushNow(); toast('이 기기의 내용과 합쳐서 동기화했습니다.'); return;
   }
-  if((r.ts||0)>(S.ts||0)){
-    bkLocal('동기화로 바뀌기 전 이 기기 데이터');
-    S=Object.assign({recipes:[],cart:[],pantry:[],staples:true,checked:{},today:{},diet:{},buy:[],prices:[],notes:[]},d); fixNew(S); mergeSeeds(true);
-    S.ts=r.ts; localWrite(); applyLook(); renderAll(); setSync('동기화됨');
-  } else if((r.ts||0)<(S.ts||0)){ pushNow(); }
-  else setSync('동기화됨');
+  var base=getBase();
+  if(base&&rts===baseTs()){ syncLabel(); if(isDirty()) pushNow(); return; }   /* 이미 맞춘 버전 */
+  if(pushing) return;                                                           /* 올리는 중이면 거기서 합침 */
+  var unsent=isDirty()||(!base&&(S.ts||0)>rts);    /* 예전 버전에서 못 올린 변경도 살림 */
+  if(unsent){
+    bkLocal('합치기 전 이 기기 데이터');
+    S=merge3(base||{},S,d); fixNew(S); mergeSeeds(true); setBase(r.data,rts); localWrite();
+    applyLook(); renderAll(); setDirty(1); pushNow(); return;
+  }
+  if(!base) bkLocal('동기화로 바뀌기 전 이 기기 데이터');
+  S=Object.assign({recipes:[],cart:[],pantry:[],staples:true,checked:{},today:{},diet:{},buy:[],prices:[],notes:[]},d); fixNew(S); mergeSeeds(true);
+  S.ts=rts; setBase(r.data,rts); localWrite(); applyLook(); renderAll(); syncLabel();
 }
 function onRemote(doc){
   onRemote0(doc);
@@ -2790,7 +2878,7 @@ function bkLocal(label,obj){
   if(a.some(function(b){return b.data===data;})) return;  /* 같은 내용은 다시 저장하지 않음 */
   a.unshift({id:Date.now(),label:label,sum:bkSum(obj),data:data});
   var nd=0, no=0;
-  a=a.filter(function(b){ return /하루/.test(b.label)?(nd++<7):(no++<6); });
+  a=a.filter(function(b){ return /하루/.test(b.label)?(nd++<5):(no++<4); });
   for(;;){ try{ localStorage.setItem(BK_LS,JSON.stringify(a)); break; }catch(e){ if(a.length<=1) break; a.pop(); } }
 }
 function bkCol(){ return cloud.db.collection('recipebook').doc(cloud.user.uid).collection('backups'); }
