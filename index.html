@@ -243,6 +243,16 @@ ul.hl .tg{flex:none;font-size:.73rem;color:var(--accent);background:var(--green-
 .wc .wp .mm{font-weight:400;color:var(--ink);opacity:.75}
 .wc .wp .wo{font-style:normal;font-size:.66rem;background:var(--card);border-radius:99px;padding:1px 0;color:var(--soft)}
 .wc.on .wp{border-color:var(--accent)}
+.wc .wp.pl{border-style:solid;border-color:transparent;background:var(--card);padding:3px}
+.wc .wp .pi{display:block;border-radius:6px;padding:3px 2px;font-size:.66rem;font-weight:600}
+.wc .wp .pi.ct-ex{background:var(--accent);color:var(--accent-ink)}
+.wc .wp .pi.ct-st{background:var(--green-bg);color:var(--accent)}
+.wc .wp .pi.ct-etc{background:var(--press);color:var(--soft)}
+#plBody ul{list-style:none;margin:8px 0 0;padding:0;max-height:50dvh;overflow:auto}
+#plBody li{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
+#plBody li button{flex:1;min-width:0;text-align:left;border:0;background:none;padding:10px 4px;font-size:.92rem;border-radius:0}
+#plBody li button.on{color:var(--accent);font-weight:700}
+#plBody li a{flex:none;font-size:.8rem;color:var(--soft);text-decoration:none;padding:6px}
 .wkmiss{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px}
 .wkmiss label{display:flex;align-items:flex-start;gap:7px;padding:6px 2px;font-size:.86rem;border-bottom:1px solid var(--line);min-width:0;cursor:pointer}
 .wkmiss input{margin-top:2px;flex:none;width:17px;height:17px;accent-color:var(--accent)}
@@ -682,6 +692,9 @@ details.legend p{margin:6px 0 0}
           <p class="note">주 1회 측정 기준입니다. 같은 날짜로 다시 기록하면 덮어씁니다.</p>
         </div>
       </div>
+      <div class="panel" data-fold="lk"><div class="sec fold" role="button" tabindex="0"><span class="fa">▸</span><h2>운동·관리 링크</h2><span class="cnt" id="lkCnt">0</span></div>
+        <div class="fb" hidden><div id="lkBody"></div></div>
+      </div>
       <div class="panel" data-fold="ll"><div class="sec fold" role="button" tabindex="0"><span class="fa">▸</span><h2>라이브러리</h2><span class="cnt" id="llCnt">0</span></div>
         <div class="fb" hidden><div id="llBody"></div></div>
       </div>
@@ -695,7 +708,7 @@ details.legend p{margin:6px 0 0}
       <button class="btn small ghost" id="importBtn">백업 가져오기</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
-    <div class="ver">v2026.12.10-3</div>
+    <div class="ver">v2026.12.10-4</div>
   </footer>
 </div>
 
@@ -705,6 +718,7 @@ details.legend p{margin:6px 0 0}
 <dialog id="setDlg"><div class="dlg" id="setBody"></div></dialog>
 <dialog id="prDlg"><div class="dlg" id="prBody"></div></dialog>
 <dialog id="wkDlg"><div class="dlg" id="wkBody"></div></dialog>
+<dialog id="plDlg"><div class="dlg" id="plBody"></div></dialog>
 <dialog id="cafeDlg"><form class="dlg form" id="cafeForm" method="dialog"></form></dialog>
 <dialog id="goalDlg"><form class="dlg form" id="goalForm" method="dialog"></form></dialog>
 <dialog id="pcDlg"><form class="dlg form" id="pcForm" method="dialog"></form></dialog>
@@ -2317,13 +2331,12 @@ function renderLb(){
 }
 function renderLl(){
   var L=S.diet.links, Q=S.diet.quotes;
-  $('llCnt').textContent=L.length+Q.length;
+  $('llCnt').textContent=Q.length; $('lkCnt').textContent=L.length;
   var ls=L.map(function(x,i){return [x,i];}).filter(function(p){return LLC==='전체'||(LLC==='★'?p[0].fav:p[0].c===LLC);})
     .sort(function(a,b){return (b[0].fav?1:0)-(a[0].fav?1:0);});
   var ed=lkEdit?L.filter(function(x){return x.id===lkEdit;})[0]:null; if(!ed) lkEdit=null;
   var sub=function(k,title,cnt,body){return '<div class="subf" data-fold="'+k+'"><div class="sec fold" role="button" tabindex="0"><span class="fa">▸</span><h2>'+title+'</h2><span class="cnt">'+cnt+'</span></div><div class="fb" hidden>'+body+'</div></div>';};
-  $('llBody').innerHTML=
-    sub('l1','운동·관리 링크',L.length,
+  $('lkBody').innerHTML=
     sub('l1a','운동 목록',L.length,'<div class="sortbar">'+['전체','★'].concat(LKC).map(function(c){return '<button class="chip" data-llc="'+c+'" aria-pressed="'+(LLC===c)+'">'+(c==='★'?'★ 즐겨찾기':c)+'</button>';}).join('')+'</div>'+
     '<ul class="hl">'+(ls.length?ls.map(function(p){var x=p[0];
       var dy=dayTxt(x.days);
@@ -2336,11 +2349,14 @@ function renderLl(){
       '<input type="text" id="lkT" placeholder="제목 (예: 팔 루틴 10분)" aria-label="제목" value="'+esc(ed?ed.t:'')+'"><input type="text" id="lkU" placeholder="URL (https://…)" aria-label="URL" style="grid-column:1/-1" value="'+esc(ed?ed.u:'')+'">'+
       '<div class="lkd"><span class="pln">할 요일</span>'+WKO.map(function(wd){return '<button type="button" class="chip" data-lkday="'+wd+'" aria-pressed="'+(lkDays.indexOf(wd)>=0)+'">'+WDS[wd]+'</button>';}).join('')+'</div>'+
       (ed?'<button type="button" class="btn ghost" data-lkcancel="1" style="grid-column:auto">취소</button><button class="btn primary" style="grid-column:auto">수정 저장</button>':'<button class="btn primary">추가</button>')+'</form>')+
-    sub('l1b','운동 계획표',L.filter(function(l){return l.days&&l.days.length;}).length,'<div class="plan">'+WKO.map(function(wd){
-      var a=plansOf(wd);
-      return '<div class="pld'+(wd===new Date().getDay()?' on':'')+'"><b>'+WDS[wd]+'</b><span>'+(a.length?a.map(function(l){
-        return '<a class="'+lkCls(l.c)+'" href="'+esc(/^https?:\/\//.test(l.u)?l.u:'#')+'" target="_blank" rel="noopener noreferrer">'+esc(l.t||l.u)+'</a>';}).join(''):'<i>쉬는 날</i>')+'</span></div>';}).join('')+
-    '<p class="note">운동을 추가하거나 ✎로 수정할 때 요일을 고르면 여기 모여 보입니다. 기록 탭 「오늘 기록 → 운동」에서 체크하면 그날 운동한 것으로 기록됩니다. 진한 색은 운동, 연한 색은 스트레칭입니다.</p></div>'))+
+    sub('l1b','운동 계획표',L.filter(function(l){return l.days&&l.days.length;}).length,
+      '<div class="wkg">'+WKO.map(function(wd){
+        var a=plansOf(wd);
+        return '<div class="wc'+(wd===new Date().getDay()?' on':'')+'"><span class="dw">'+WDS[wd]+'</span>'+
+          '<button type="button" class="wp'+(a.length?' pl':'')+'" data-plday="'+wd+'" aria-label="'+WDS[wd]+'요일 운동 고르기">'+
+          (a.length?a.map(function(l){return '<span class="pi '+lkCls(l.c)+'">'+esc(l.t||l.u)+'</span>';}).join(''):'＋')+'</button></div>';}).join('')+'</div>'+
+      '<p class="note">요일 칸을 눌러 그날 할 운동을 고르십시오. 기록 탭 「오늘 기록 → 운동」에서 체크하면 그날 운동한 것으로 기록됩니다. 진한 색은 운동, 연한 색은 스트레칭입니다.</p>');
+  $('llBody').innerHTML=
     sub('l2','응원 문구',Q.length,
     '<ul class="hl">'+Q.map(function(x,i){
       return '<li><span class="nm" style="white-space:normal">'+esc(x.t)+(x.d?' <span class="sub">'+sd(x.d)+' 저장</span>':'')+'</span><span class="rt" style="margin:0">'+'★★★'.slice(0,+x.lv||1)+'</span>'+
@@ -2364,6 +2380,28 @@ function renderLl(){
     '<form class="arow" id="rtForm"><input type="text" id="rtN" placeholder="루틴 이름 (예: 등 10분)" aria-label="루틴 이름"><button class="btn primary">추가</button></form>');
   applyFold();
 }
+/* 운동 계획표: 요일 칸 → 그 요일에 할 운동 고르기 */
+var plWd=null, plCat='전체';
+function renderPlDlg(){
+  var L=S.diet.links.filter(function(l){return plCat==='전체'||(plCat==='★'?l.fav:l.c===plCat);})
+    .sort(function(a,b){return (b.fav?1:0)-(a.fav?1:0);});
+  $('plBody').innerHTML='<h2>'+WDS[plWd]+'요일 운동</h2>'+
+    '<div class="sortbar">'+['전체','★'].concat(LKC).map(function(c){return '<button type="button" class="chip" data-plcat="'+c+'" aria-pressed="'+(plCat===c)+'">'+(c==='★'?'★ 즐겨찾기':c)+'</button>';}).join('')+'</div>'+
+    '<ul>'+(L.length?L.map(function(l){var on=(l.days||[]).indexOf(plWd)>=0;
+      return '<li><button type="button" data-plset="'+esc(l.id)+'"'+(on?' class="on"':'')+'>'+(on?'✓ ':'')+'<span class="tg '+lkCls(l.c)+'" style="font-size:.7rem;padding:1px 7px;border-radius:99px;margin-right:6px">'+esc(l.c)+'</span>'+esc(l.t||l.u)+'</button>'+
+        '<a href="'+esc(/^https?:\/\//.test(l.u)?l.u:'#')+'" target="_blank" rel="noopener noreferrer" aria-label="영상 열기">↗</a></li>';}).join(''):
+      '<li class="note" style="padding:10px 4px">「운동 목록」에서 먼저 운동 링크를 추가하십시오.</li>')+'</ul>'+
+    '<div class="actions" style="margin-top:12px"><button type="button" class="btn" data-act="plclose">닫기</button></div>';
+}
+function openPlDlg(wd){ plWd=wd; renderPlDlg(); $('plDlg').showModal(); }
+$('plDlg').addEventListener('click',function(e){
+  var bt=e.target.closest('button'), d=bt?bt.dataset:{};
+  if(e.target===$('plDlg')||d.act==='plclose'){ $('plDlg').close(); return; }
+  if(d.plcat){ plCat=d.plcat; renderPlDlg(); return; }
+  if(d.plset){ S.diet.links.forEach(function(l){ if(l.id!==d.plset) return; if(!Array.isArray(l.days)) l.days=[];
+      var i=l.days.indexOf(plWd); if(i>=0) l.days.splice(i,1); else l.days.push(plWd); });
+    save(); renderLl(); renderLt(); renderPlDlg(); }
+});
 /* 목표 설정 창 */
 function addMo(s,n){var d=pd(s), day=d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+n); var last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(); d.setDate(Math.min(day,last)); return ymd(d);}
 function openGoal(){
@@ -2484,6 +2522,7 @@ $('v-log').addEventListener('click',function(e){
   if(d.water){var z=dayMk(LD); z.w=Math.max(0,Math.min(20,z.w+(+d.water))); save(); renderLogTop(); renderLt(); return;}
   if(d.bdrm){S.diet.body=S.diet.body.filter(function(x){return x.d!==d.bdrm;}); save(); renderLogTop(); renderLb(); return;}
   if(d.llc){LLC=d.llc; renderLl(); return;}
+  if(d.plday!=null){openPlDlg(+d.plday); return;}
   if(d.pl){var q=dayMk(LD), k=q.pl.indexOf(d.pl); if(k>=0) q.pl.splice(k,1); else q.pl.push(d.pl); save(); renderLogTop(); renderLt(); return;}
   if(d.lkfav){S.diet.links.forEach(function(l){ if(l.id===d.lkfav) l.fav=!l.fav; }); save(); renderLl(); renderLt(); return;}
   if(d.lkday!=null){var wv=+d.lkday, j=lkDays.indexOf(wv); if(j>=0) lkDays.splice(j,1); else lkDays.push(wv); b.setAttribute('aria-pressed',j<0); return;}
