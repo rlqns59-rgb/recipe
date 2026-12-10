@@ -229,6 +229,20 @@ ul.hl .tg{flex:none;font-size:.73rem;color:var(--accent);background:var(--green-
 .nt .d .act{margin-left:auto;border:0;background:none;color:var(--soft);font-size:.8rem;padding:2px 4px}
 .nt .d .act+.act{margin-left:0}
 .nt p{margin:3px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.wkh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.wkh b{font-size:.88rem}
+.wkh .mini{min-width:34px}
+.wkd{display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 8px;padding:9px 6px;border-bottom:1px solid var(--line);align-items:center}
+.wkd:last-of-type{border-bottom:0}
+.wkd.on{background:var(--press);border-radius:9px}
+.wkd .dw{text-align:center;line-height:1.15}
+.wkd .dw b{display:block;font-size:.9rem}
+.wkd.on .dw b{color:var(--accent)}
+.wkd .dw small{font-size:.68rem;color:var(--soft)}
+.wkd .wr{display:flex;gap:6px;min-width:0}
+.wkd select{flex:1;min-width:0;font-size:.86rem;padding:6px 8px}
+.wkd .wkm{grid-column:2;font-size:.78rem;color:var(--soft)}
+.wkd .wkm em{font-style:normal;color:#b5462e}
 .nt .lk{display:inline-block;margin-top:5px;font-size:.77rem;color:var(--accent);background:var(--card);border:0;padding:1px 9px;border-radius:99px}
 .sortbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .sortbar .chip{font-size:.82rem;padding:4px 11px}
@@ -569,6 +583,10 @@ details.legend p{margin:6px 0 0}
       <div class="panel" data-fold="nt"><div class="sec fold" role="button" tabindex="0"><span class="fa">▸</span><h2>날짜 메모</h2><span class="cnt" id="ntCnt2">0</span><button class="mini" data-goto="notes">전체</button></div>
         <div class="fb" hidden><div id="hNotes"></div></div>
       </div>
+
+      <div class="panel" data-fold="wk"><div class="sec fold" role="button" tabindex="0"><span class="fa">▸</span><h2>한주 계획</h2><span class="cnt" id="wkCnt">0</span></div>
+        <div class="fb" hidden><div id="hWeek"></div></div>
+      </div>
     </section>
 
     <section id="v-recipes" hidden>
@@ -660,7 +678,7 @@ details.legend p{margin:6px 0 0}
       <button class="btn small ghost" id="importBtn">백업 가져오기</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
-    <div class="ver">v2026.12.09-3</div>
+    <div class="ver">v2026.12.10-1</div>
   </footer>
 </div>
 
@@ -1510,7 +1528,47 @@ function priceOf(name){
   return null;
 }
 function won(n){return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
+/* ---------- 한주 계획: 요일별 저녁 + 부족 재료 → 장볼 목록 ---------- */
+var wkOff=0;
+function wkS(){ if(!S.week||typeof S.week!=='object'||Array.isArray(S.week)) S.week={}; return S.week; }  /* {날짜: 레시피 id} — 새 필드 */
+function wkDays(){
+  var d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-((d.getDay()+6)%7)+wkOff*7);
+  var a=[]; for(var i=0;i<7;i++){ var x=new Date(d); x.setDate(d.getDate()+i); a.push(x); } return a;
+}
+function wkMiss(r){ return r.ings.filter(function(i){return !isStaple(i.n)&&!has(i.n);}).map(function(i){return i.n;}); }
+function renderWeek(){
+  var W=wkS(), days=wkDays(), td=ymd(), cut=new Date(); cut.setDate(cut.getDate()-60);
+  Object.keys(W).forEach(function(k){ if(pd(k)<cut||!byId(W[k])) delete W[k]; });
+  var inBuy={}; S.buy.forEach(function(b){ if(!b.d) inBuy[norm(String(b.n).split(/\s+/)[0])]=1; });
+  var opts=S.recipes.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'ko');});
+  var cnt=0, f=function(x){return (x.getMonth()+1)+'/'+x.getDate();};
+  var h='<div class="wkh"><button class="mini" data-wkmv="-1" aria-label="지난주">‹</button><b>'+(wkOff===0?'이번 주':wkOff===1?'다음 주':wkOff===-1?'지난주':'')+' '+f(days[0])+' ~ '+f(days[6])+'</b><button class="mini" data-wkmv="1" aria-label="다음 주">›</button></div>';
+  days.forEach(function(x){
+    var k=ymd(x), r=W[k]?byId(W[k]):null; if(r) cnt++;
+    var m=r?wkMiss(r):[];
+    h+='<div class="wkd'+(k===td?' on':'')+'"><div class="dw"><b>'+'일월화수목금토'[x.getDay()]+'</b><small>'+f(x)+'</small></div>'+
+      '<div class="wr"><select data-wk="'+k+'" aria-label="'+f(x)+' 저녁"><option value="">저녁 — 레시피에서 고르기</option>'+
+      opts.map(function(o){return '<option value="'+esc(o.id)+'"'+(r&&r.id===o.id?' selected':'')+'>'+esc(o.name)+'</option>';}).join('')+'</select>'+
+      (r?'<button class="mini" data-open="'+esc(r.id)+'">보기</button>':'')+'</div>'+
+      (r?'<div class="wkm">'+(m.length?'부족: '+m.map(function(n){return inBuy[norm(String(n).split(/\s+/)[0])]?esc(n):'<em>'+esc(n)+'</em>';}).join(' · '):'재료 모두 있음 ✓')+'</div>':'')+'</div>';
+  });
+  h+='<p class="note">저녁을 고르면 내 식자재에 없는 재료가 장볼 목록에 자동으로 담깁니다. (기본 양념·이미 담긴 것 제외)</p>';
+  $('hWeek').innerHTML=h; $('wkCnt').textContent=cnt;
+}
+$('hWeek').addEventListener('change',function(e){
+  var k=e.target.dataset&&e.target.dataset.wk; if(!k) return;
+  var W=wkS(), v=e.target.value;
+  if(!v){ delete W[k]; save(); renderHome(); return; }
+  W[k]=v; var r=byId(v), add=r?addToBuy(r,r.base):0;
+  save(); renderHome();
+  toast(add?'부족한 재료 '+add+'개를 장볼 목록에 담았습니다.':'새로 담을 재료가 없습니다.');
+});
+$('hWeek').addEventListener('click',function(e){
+  var b=e.target.closest('[data-wkmv]'); if(!b) return;
+  e.stopPropagation(); wkOff+= +b.dataset.wkmv; renderWeek();
+});
 function renderHome(){
+  renderWeek();
   var tids=todayIds(), buyLeft=S.buy.filter(function(b){return !b.d;}).length;
   $('kpis').innerHTML=
     '<button class="kpi lead" data-goto="home"><span class="l">오늘 먹을 것</span><span class="n">'+tids.length+'<em>개</em></span></button>'+
