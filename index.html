@@ -264,6 +264,13 @@ ul.hl .tg{flex:none;font-size:.73rem;color:var(--accent);background:var(--green-
 .wkmiss input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--accent)}
 .wkmiss span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wkmiss label.done span{color:var(--soft)}
+.bkl{list-style:none;margin:6px 0 0;padding:0}
+.bkl li{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid var(--line)}
+.bkl li>div{flex:1;min-width:0}
+.bkl b{font-size:.88rem}
+.bkl small{display:block;font-size:.74rem;color:var(--soft)}
+.bkl .btn{flex:none}
+#bkBody h3{font-size:.86rem;margin:14px 0 2px;color:var(--soft);font-weight:600}
 #wkBody h3{font-size:.86rem;margin:14px 0 6px;color:var(--soft);font-weight:600}
 #wkBody .wsel{display:flex;flex-wrap:wrap;gap:6px}
 #wkBody .wsel span{display:inline-flex;align-items:center;gap:4px;background:var(--green-bg);color:var(--accent);border-radius:99px;padding:4px 6px 4px 11px;font-size:.86rem;font-weight:600}
@@ -714,7 +721,7 @@ details.legend p{margin:6px 0 0}
       <button class="btn small ghost" id="importBtn">백업 가져오기</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
-    <div class="ver">v2026.12.10-6</div>
+    <div class="ver">v2026.12.11-1</div>
   </footer>
 </div>
 
@@ -725,6 +732,7 @@ details.legend p{margin:6px 0 0}
 <dialog id="prDlg"><div class="dlg" id="prBody"></div></dialog>
 <dialog id="wkDlg"><div class="dlg" id="wkBody"></div></dialog>
 <dialog id="plDlg"><div class="dlg" id="plBody"></div></dialog>
+<dialog id="bkDlg"><div class="dlg" id="bkBody"></div></dialog>
 <dialog id="cafeDlg"><form class="dlg form" id="cafeForm" method="dialog"></form></dialog>
 <dialog id="goalDlg"><form class="dlg form" id="goalForm" method="dialog"></form></dialog>
 <dialog id="pcDlg"><form class="dlg form" id="pcForm" method="dialog"></form></dialog>
@@ -1533,7 +1541,7 @@ function addToBuy(r,servings){
 function migrateCart(){
   if(!Array.isArray(S.cart)||!S.cart.length) return;
   S.cart.forEach(function(c){var r=byId(c.id); if(r) addToBuy(r,c.sv);});
-  S.cart=[]; S.checked={}; save();
+  S.cart=[]; S.checked={}; localWrite();
 }
 /* ---------- 홈 대시보드 ---------- */
 function todayIds(){return Object.keys(S.today).filter(function(id){return byId(id);});}
@@ -2144,7 +2152,7 @@ function rollToday(){
   var t=ymd(), ch=0;
   Object.keys(S.today).forEach(function(id){var v=S.today[id]; if(!v||v.d!==t){delete S.today[id];ch=1;}});
   if(LDT!==t){ if(LD===LDT) LD=t; LDT=t; }
-  if(ch) save();
+  if(ch) localWrite();  /* 자동 정리는 저장 시각을 올리지 않는다 — 다른 기기의 최신 데이터를 덮어쓰지 않도록 */
 }
 /* 레시피 → 식단 칸에 넣기 / 빼기 */
 function eatAdd(r,m){
@@ -2678,7 +2686,7 @@ function doExport(){
   toast('백업 파일을 저장했습니다.');
 }
 $('exportBtn').addEventListener('click',doExport);
-$('exportTop').addEventListener('click',doExport);
+$('exportTop').addEventListener('click',openBk);
 $('importBtn').addEventListener('click',function(){$('importFile').click();});
 $('importTop').addEventListener('click',function(){$('importFile').click();});
 $('importFile').addEventListener('change',function(e){
@@ -2689,11 +2697,12 @@ $('importFile').addEventListener('change',function(e){
       var d=JSON.parse(fr.result);
       if(!d||!Array.isArray(d.recipes)||!d.recipes.every(function(r){return r&&r.id&&r.name&&Array.isArray(r.ings)&&Array.isArray(r.steps);})) throw 0;
       if(!confirm('지금 기기의 내용을 이 파일로 바꿉니다.\n\n지금: 레시피 '+S.recipes.length+'개\n파일: 레시피 '+d.recipes.length+'개\n\n진행하시겠습니까?')){e.target.value='';return;}
-      S={recipes:d.recipes,cart:Array.isArray(d.cart)?d.cart:[],pantry:Array.isArray(d.pantry)?d.pantry:[],
+      bkLocal('파일 불러오기 전 자동 백업');
+      S=Object.assign({},d,{recipes:d.recipes,cart:Array.isArray(d.cart)?d.cart:[],pantry:Array.isArray(d.pantry)?d.pantry:[],
          staples:d.staples!==false,checked:d.checked&&typeof d.checked==='object'?d.checked:{},
          cats:Array.isArray(d.cats)&&d.cats.length?d.cats.map(String):CATS.slice(),seen:Array.isArray(d.seen)?d.seen:SEED_IDS.slice(),
          today:d.today,diet:d.diet,buy:d.buy,prices:d.prices,notes:d.notes,pcats:d.pcats,
-         sty:d.sty,pal:d.pal,dark:d.dark,fold:d.fold,pseed:d.pseed,th:d.th};
+         sty:d.sty,pal:d.pal,dark:d.dark,fold:d.fold,pseed:d.pseed,th:d.th});
       fixNew(S);
       save();applyLook();renderAll();toast('백업을 불러왔습니다.');
     }catch(err){toast('올바른 백업 파일이 아닙니다.');}
@@ -2742,23 +2751,93 @@ function pushNow(){
     .then(function(){setSync('동기화됨');}).catch(function(){setSync('동기화 오류');});
 }
 onSave=function(){ if(!cloud.user) return; clearTimeout(cloud.timer); cloud.timer=setTimeout(pushNow,800); };
-function onRemote(doc){
+function onRemote0(doc){
   if(doc.metadata&&doc.metadata.hasPendingWrites) return;
   if(!doc.exists){ S.ts=Date.now(); localWrite(); localStorage.setItem('handu-synced','1'); pushNow(); return; }
   var r=doc.data(), d; try{d=JSON.parse(r.data);}catch(e){return;}
   if(!d||!Array.isArray(d.recipes)) return;
   var first=!localStorage.getItem('handu-synced');
   if(first){
+    bkLocal('첫 동기화 전 이 기기 데이터');
     S=Object.assign({},S,mergeFirst(Object.assign({cats:[],seen:[]},d)));
     fixNew(S); mergeSeeds(true); S.ts=Date.now(); localWrite(); localStorage.setItem('handu-synced','1');
     applyLook(); renderAll(); pushNow(); toast('이 기기의 내용과 합쳐서 동기화했습니다.'); return;
   }
   if((r.ts||0)>(S.ts||0)){
+    bkLocal('동기화로 바뀌기 전 이 기기 데이터');
     S=Object.assign({recipes:[],cart:[],pantry:[],staples:true,checked:{},today:{},diet:{},buy:[],prices:[],notes:[]},d); fixNew(S); mergeSeeds(true);
     S.ts=r.ts; localWrite(); applyLook(); renderAll(); setSync('동기화됨');
   } else if((r.ts||0)<(S.ts||0)){ pushNow(); }
   else setSync('동기화됨');
 }
+function onRemote(doc){
+  onRemote0(doc);
+  if(cloud.user&&!(doc.metadata&&doc.metadata.hasPendingWrites)) bkDaily();
+}
+/* ---------- 자동 백업: 하루 1번 + 동기화로 이 기기 내용이 바뀌기 전 ---------- */
+var BK_LS='handu-backups';
+function bkList(){ try{ var a=JSON.parse(localStorage.getItem(BK_LS)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+function bkSum(o){ o=o||{}; return '레시피 '+(o.recipes||[]).length+' · 장볼 '+(o.buy||[]).length+' · 메모 '+(o.notes||[]).length+' · 한주 계획 '+(o.week?Object.keys(o.week).length:0)+'일'; }
+function bkLocal(label,obj){
+  obj=obj||S; var a=bkList(), data=JSON.stringify(obj);
+  if(a.some(function(b){return b.data===data;})) return;  /* 같은 내용은 다시 저장하지 않음 */
+  a.unshift({id:Date.now(),label:label,sum:bkSum(obj),data:data});
+  var nd=0, no=0;
+  a=a.filter(function(b){ return /하루/.test(b.label)?(nd++<7):(no++<6); });
+  for(;;){ try{ localStorage.setItem(BK_LS,JSON.stringify(a)); break; }catch(e){ if(a.length<=1) break; a.pop(); } }
+}
+function bkCol(){ return cloud.db.collection('recipebook').doc(cloud.user.uid).collection('backups'); }
+function bkCloud(label){
+  if(!cloud.user) return;
+  var id=String(Date.now());
+  bkCol().doc(id).set({label:label,sum:bkSum(S),data:JSON.stringify(S),ts:+id})
+    .then(function(){ cloud.bkOk=1; return bkCol().orderBy('ts','desc').get(); })
+    .then(function(q){ if(q) q.docs.slice(14).forEach(function(d){ d.ref.delete(); }); })
+    .catch(function(){ cloud.bkOk=0; });
+}
+function bkDaily(){
+  if(localStorage.getItem('handu-bk-day')===ymd()) return;
+  localStorage.setItem('handu-bk-day',ymd()); bkLocal('하루 자동 백업'); bkCloud('하루 자동 백업');
+}
+function bkWhen(id){ var d=new Date(+id); return (d.getMonth()+1)+'/'+d.getDate()+' '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
+var bkCloudList=null;
+function bkRow(src,b){
+  return '<li><div><b>'+bkWhen(b.id)+'</b> '+esc(b.label)+'<small>'+esc(b.sum||'')+'</small></div><button type="button" class="btn small" data-bkload="'+src+':'+b.id+'">불러오기</button></li>';
+}
+function renderBk(){
+  var L=bkList();
+  $('bkBody').innerHTML='<h2>백업</h2>'+
+    '<div class="hfoot" style="margin-top:4px"><button type="button" class="btn primary" data-bkfile="1">지금 파일로 내려받기</button><button type="button" class="btn" data-bknow="1">지금 상태 백업</button></div>'+
+    '<h3>이 기기 자동 백업</h3><p class="note" style="margin:0">하루 한 번, 그리고 다른 기기 내용으로 바뀌기 직전에 자동으로 남습니다.</p>'+
+    '<ul class="bkl">'+(L.length?L.map(function(b){return bkRow('l',b);}).join(''):'<li class="note">아직 없습니다.</li>')+'</ul>'+
+    '<h3>클라우드 자동 백업</h3>'+(cloud.user?(bkCloudList==null?'<div class="hfoot"><button type="button" class="btn" data-bkcloud="1">클라우드 백업 보기</button></div>':
+      bkCloudList==='err'?'<p class="note">클라우드 백업을 읽지 못했습니다. Firebase 콘솔 → Firestore → 규칙에서 recipebook 문서 아래 backups도 같은 권한을 주어야 합니다.</p>':
+      '<ul class="bkl">'+(bkCloudList.length?bkCloudList.map(function(b){return bkRow('c',b);}).join(''):'<li class="note">아직 없습니다.</li>')+'</ul>'):'<p class="note">로그인하면 클라우드에도 하루 한 번 백업됩니다.</p>')+
+    '<p class="note">불러오기를 누르면 지금 상태를 먼저 자동 백업한 뒤 바꿉니다.</p>'+
+    '<div class="actions" style="margin-top:10px"><button type="button" class="btn" data-act="bkclose">닫기</button></div>';
+}
+function openBk(){ bkCloudList=null; renderBk(); $('bkDlg').showModal(); }
+function bkApply(data){
+  var d; try{ d=JSON.parse(data); }catch(e){ toast('백업을 읽지 못했습니다.'); return; }
+  if(!d||!Array.isArray(d.recipes)){ toast('백업을 읽지 못했습니다.'); return; }
+  bkLocal('불러오기 전 자동 백업');
+  S=Object.assign({recipes:[],cart:[],pantry:[],staples:true,checked:{},today:{},diet:{},buy:[],prices:[],notes:[]},d);
+  fixNew(S); mergeSeeds(true); save(); applyLook(); renderAll(); $('bkDlg').close(); toast('백업을 불러왔습니다.');
+}
+$('bkDlg').addEventListener('click',function(e){
+  var bt=e.target.closest('button'), d=bt?bt.dataset:{};
+  if(e.target===$('bkDlg')||d.act==='bkclose'){ $('bkDlg').close(); return; }
+  if(d.bkfile){ doExport(); return; }
+  if(d.bknow){ bkLocal('직접 백업'); bkCloud('직접 백업'); renderBk(); toast('지금 상태를 백업했습니다.'); return; }
+  if(d.bkcloud){ bkCol().orderBy('ts','desc').limit(14).get().then(function(q){
+      bkCloudList=q.docs.map(function(x){var v=x.data(); return {id:v.ts,label:v.label,sum:v.sum,data:v.data};}); renderBk();
+    }).catch(function(){ bkCloudList='err'; renderBk(); }); return; }
+  if(d.bkload){
+    if(bt.dataset.armed!=='1'){ bt.dataset.armed='1'; bt.textContent='한 번 더 누르면 바꿉니다'; return; }
+    var src=d.bkload[0], id=+d.bkload.slice(2), it=(src==='l'?bkList():(bkCloudList||[])).filter(function(b){return +b.id===id;})[0];
+    if(it) bkApply(it.data);
+  }
+});
 function startCloud(user){
   cloud.user=user; setSync('연결 중…');
   cloud.unsub=cloud.db.collection('recipebook').doc(user.uid).onSnapshot({includeMetadataChanges:true},onRemote,function(){setSync('권한 오류');});
@@ -2788,6 +2867,7 @@ function renderAll(){rollToday();renderLog();renderCats();renderGrid();renderPan
 $('fSort').value=F.sort;
 $('ntForm').elements.d.value=ymd();
 renderAll();
+setTimeout(function(){ if(!cloud.user) bkDaily(); },6000);
 if('serviceWorker' in navigator&&location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(function(){});
 })();
 </script>
