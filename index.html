@@ -257,17 +257,19 @@ ul.hl .tg{flex:none;font-size:.73rem;color:var(--accent);background:var(--green-
 #plBody li button{flex:1;min-width:0;text-align:left;border:0;background:none;padding:10px 4px;font-size:.92rem;border-radius:0}
 #plBody li button.on{color:var(--accent);font-weight:700}
 #plBody li a{flex:none;font-size:.8rem;color:var(--soft);text-decoration:none;padding:6px}
-.wkmiss{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px}
-.wkmiss label{display:flex;align-items:flex-start;gap:7px;padding:6px 2px;font-size:.86rem;border-bottom:1px solid var(--line);min-width:0;cursor:pointer}
-.wkmiss input{margin-top:2px;flex:none;width:17px;height:17px;accent-color:var(--accent)}
-.wkmiss span{min-width:0}
-.wkmiss small{display:block;font-size:.7rem;color:var(--soft)}
+.wkgh{font-size:.78rem;font-weight:600;color:var(--soft);margin:8px 0 2px;padding-bottom:3px;border-bottom:1px solid var(--line)}
+.wkgh:first-child{margin-top:0}
+.wkmiss{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:0 10px}
+.wkmiss label{display:flex;align-items:center;gap:6px;padding:4px 1px;font-size:.84rem;min-width:0;cursor:pointer}
+.wkmiss input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.wkmiss span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wkmiss label.done span{color:var(--soft)}
 #wkBody h3{font-size:.86rem;margin:14px 0 6px;color:var(--soft);font-weight:600}
 #wkBody .wsel{display:flex;flex-wrap:wrap;gap:6px}
 #wkBody .wsel span{display:inline-flex;align-items:center;gap:4px;background:var(--green-bg);color:var(--accent);border-radius:99px;padding:4px 6px 4px 11px;font-size:.86rem;font-weight:600}
 #wkBody .wsel span.mm{background:var(--press);color:var(--ink);font-weight:400}
 #wkBody .wsel button{border:0;background:none;color:inherit;padding:0 4px;min-height:0;font-size:.85rem}
+#wkBody .wsel button.wo2{font-weight:600;padding:0;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
 #wkBody .wkq{width:100%;margin:8px 0}
 #wkBody .sortbar{margin:6px 0 0}
 #wkBody ul{list-style:none;margin:0;padding:0;max-height:40dvh;overflow:auto}
@@ -712,7 +714,7 @@ details.legend p{margin:6px 0 0}
       <button class="btn small ghost" id="importBtn">백업 가져오기</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
-    <div class="ver">v2026.12.10-5</div>
+    <div class="ver">v2026.12.10-6</div>
   </footer>
 </div>
 
@@ -1594,7 +1596,7 @@ function wkMissing(days){
       r.ings.forEach(function(i){
         if(isStaple(i.n)||has(i.n)) return;
         var k=wkKey(i.n);
-        if(!map[k]){ map[k]={k:k,n:i.n,line:i.n+(i.q==null?(i.u?' '+i.u:''):' '+amt(i,1)),r:r.name,d:[]}; out.push(map[k]); }
+        if(!map[k]){ map[k]={k:k,n:i.n,line:i.n+(i.q==null?(i.u?' '+i.u:''):' '+amt(i,1)),r:r.name,rid:r.id,d:[]}; out.push(map[k]); }
         var dw='일월화수목금토'[x.getDay()]; if(map[k].d.indexOf(dw)<0) map[k].d.push(dw);
       });
     });
@@ -1616,10 +1618,19 @@ function renderWeek(){
     }).join('')+'</div>';
   var M=wkMissing(days), on=S.fold.wkm==null?true:!!S.fold.wkm;
   h+='<div class="subf" data-fold="wkm" data-def="1"'+(on?' data-open-fold':'')+' style="margin-top:12px"><div class="sec fold" role="button" tabindex="0" aria-expanded="'+on+'"><span class="fa">▸</span><h2>없는 식자재</h2><span class="cnt">'+M.length+'</span></div>'+
-    '<div class="fb"'+(on?'':' hidden')+'>'+(M.length?'<div class="wkmiss">'+M.map(function(m){
-      var st=inBuy[m.k];
-      return '<label'+(st===2?' class="done"':'')+'><input type="checkbox" data-wkbuy="'+esc(m.k)+'"'+(st?' checked':'')+'><span>'+esc(m.n)+'<small>'+esc(m.d.join('·'))+' · '+esc(m.r)+'</small></span></label>';
-    }).join('')+'</div><p class="note">체크하면 장볼 목록에 담기고, 체크를 풀면 장볼 목록에서 빠집니다. 약속 날 메뉴는 빼고 셉니다.</p>':
+    '<div class="fb"'+(on?'':' hidden')+'>'+(M.length?(function(){
+      var G=[], gi={};
+      days.forEach(function(x){ var d=wkGet(ymd(x)); if(d.x) return; d.r.forEach(function(id){
+        if(!gi[id]){ gi[id]={id:id,d:[],it:[]}; G.push(gi[id]); }
+        var dw='일월화수목금토'[x.getDay()]; if(gi[id].d.indexOf(dw)<0) gi[id].d.push(dw); }); });
+      M.forEach(function(m){ if(gi[m.rid]) gi[m.rid].it.push(m); });
+      return G.filter(function(g){return g.it.length;}).map(function(g){
+        return '<div class="wkgh">'+esc(byId(g.id).name)+' · '+g.d.join('·')+' <span style="font-weight:400">('+g.it.length+')</span></div><div class="wkmiss">'+g.it.map(function(m){
+          var st=inBuy[m.k];
+          return '<label'+(st===2?' class="done"':'')+' title="'+esc(m.n)+'"><input type="checkbox" data-wkbuy="'+esc(m.k)+'"'+(st?' checked':'')+'><span>'+esc(m.n)+'</span></label>';
+        }).join('')+'</div>';
+      }).join('');
+    })()+'<p class="note">체크하면 장볼 목록에 담기고, 체크를 풀면 장볼 목록에서 빠집니다. 약속 날 메뉴는 빼고 셉니다.</p>':
     '<p class="note" style="margin:0">'+(cnt?'고른 메뉴의 재료가 모두 있습니다 ✓':'요일 칸의 ＋를 눌러 메뉴를 고르면 없는 재료가 여기 모입니다.')+'</p>')+'</div></div>';
   $('hWeek').innerHTML=h; $('wkCnt').textContent=cnt;
 }
@@ -1638,8 +1649,8 @@ function openWkDlg(k){
 function renderWkDlg(){
   var d=wkGet(wkPickK), q=norm($('wkQ').value);
   $('wkTop').innerHTML='<button type="button" class="chip" data-wkx="1" aria-pressed="'+d.x+'" style="margin-top:4px">약속·회식 — 이날은 안 먹음</button>'+
-    '<h3>고른 메뉴</h3>'+(d.r.length||d.m.length?'<div class="wsel">'+
-      d.r.map(function(id){return '<span>'+esc(byId(id).name)+'<button type="button" data-wkrm="r'+esc(id)+'" aria-label="빼기">✕</button></span>';}).join('')+
+    '<h3>고른 메뉴 <span style="font-weight:400">— 이름을 누르면 레시피가 열립니다</span></h3>'+(d.r.length||d.m.length?'<div class="wsel">'+
+      d.r.map(function(id){return '<span><button type="button" class="wo2" data-wkopen="'+esc(id)+'" aria-label="레시피 보기">'+esc(byId(id).name)+'</button><button type="button" data-wkrm="r'+esc(id)+'" aria-label="빼기">✕</button></span>';}).join('')+
       d.m.map(function(t,i){return '<span class="mm">'+esc(t)+'<button type="button" data-wkrm="m'+i+'" aria-label="빼기">✕</button></span>';}).join('')+'</div>':
       '<p class="note" style="margin:0">아직 없습니다. 아래에서 레시피를 고르거나 직접 입력하십시오. 점심 등 한 끼 더 먹을 때는 하나 더 추가하면 됩니다.</p>');
   var cats=['전체','★'].concat(S.cats), SO=[['miss','없는 재료 적은순']].concat(RSORTS);
@@ -1657,7 +1668,18 @@ function renderWkDlg(){
     return '<li><button type="button" data-wkset="'+esc(r.id)+'"'+(on?' class="on"':'')+'>'+(on?'✓ ':'')+esc(r.name)+'<small>'+esc(r.cat)+' · '+(miss?'없는 재료 '+miss+'개':'재료 다 있음')+'</small></button></li>';
   }).join(''):'<li class="note" style="padding:10px 4px">조건에 맞는 레시피가 없습니다.</li>';
 }
-function wkSaved(){ save(); renderHome(); renderWkDlg(); }
+function wkBuyS(){ if(!S.wkBuy||typeof S.wkBuy!=='object'||Array.isArray(S.wkBuy)) S.wkBuy={}; return S.wkBuy; }  /* 한주 계획에서 체크해 담은 재료 — 새 필드 */
+/* 고른 메뉴가 빠지거나 약속으로 바뀌어 더는 필요 없는 재료는 장볼 목록에서도 뺀다 (이미 산 것은 그대로) */
+function wkSync(){
+  var B=wkBuyS(), need={};
+  wkMissing(Object.keys(wkS()).map(pd)).forEach(function(m){ need[m.k]=1; });
+  Object.keys(B).forEach(function(k){
+    if(need[k]) return;
+    S.buy=S.buy.filter(function(b){ return b.d||wkKey(b.n)!==k; });
+    delete B[k];
+  });
+}
+function wkSaved(){ wkSync(); save(); renderHome(); renderWkDlg(); }
 $('hWeek').addEventListener('click',function(e){
   var b=e.target.closest('[data-wkmv],[data-wkpick]'); if(!b) return;
   e.stopPropagation();
@@ -1669,9 +1691,11 @@ $('hWeek').addEventListener('change',function(e){
   var M=wkMissing(wkDays()), m=M.filter(function(x){return x.k===k;})[0]; if(!m) return;
   if(e.target.checked){
     if(!S.buy.some(function(b){return wkKey(b.n)===k;})) S.buy.push({n:m.line,s:m.r,d:0});
+    wkBuyS()[k]=1;
     toast('장볼 목록에 담았습니다: '+m.n);
   } else {
     S.buy=S.buy.filter(function(b){return wkKey(b.n)!==k;});
+    delete wkBuyS()[k];
     toast('장볼 목록에서 뺐습니다: '+m.n);
   }
   save(); renderHome();
@@ -1687,6 +1711,7 @@ $('wkDlg').addEventListener('click',function(e){
   if(e.target===$('wkDlg')||d.act==='wkclose'){ $('wkDlg').close(); return; }
   if(d.wkcat){ wkCat=d.wkcat; renderWkDlg(); return; }
   if(d.wksort){ wkSort=d.wksort; renderWkDlg(); return; }
+  if(d.wkopen){ openDetail(d.wkopen); return; }
   var day=wkGet(wkPickK,1);
   if(d.wkx){ day.x=!day.x; wkSaved(); return; }
   if(d.wkset){ var i=day.r.indexOf(d.wkset); if(i>=0) day.r.splice(i,1); else { day.r.push(d.wkset); toast('추가했습니다: '+byId(d.wkset).name); } wkSaved(); return; }
