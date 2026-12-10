@@ -259,6 +259,11 @@ ul.hl .tg{flex:none;font-size:.73rem;color:var(--accent);background:var(--green-
 #plBody li a{flex:none;font-size:.8rem;color:var(--soft);text-decoration:none;padding:6px}
 .wkgh{font-size:.78rem;font-weight:600;color:var(--soft);margin:8px 0 2px;padding-bottom:3px;border-bottom:1px solid var(--line)}
 .wkgh:first-child{margin-top:0}
+button.wkgh{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:7px 2px;min-height:0;cursor:pointer}
+button.wkgh .ar{font-size:.7rem;transition:transform .15s}
+button.wkgh[aria-expanded="true"] .ar{transform:rotate(90deg)}
+button.wkgh .gc{margin-left:auto;font-weight:400;font-size:.74rem}
+.wkmiss[hidden]{display:none}
 .wkmiss{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:0 10px}
 .wkmiss label{display:flex;align-items:center;gap:6px;padding:4px 1px;font-size:.84rem;min-width:0;cursor:pointer}
 .wkmiss input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--accent)}
@@ -721,7 +726,7 @@ details.legend p{margin:6px 0 0}
       <button class="btn small ghost" id="importBtn">백업 가져오기</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
-    <div class="ver">v2026.12.11-1</div>
+    <div class="ver">v2026.12.11-2</div>
   </footer>
 </div>
 
@@ -1576,7 +1581,7 @@ function priceOf(name){
 function won(n){return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
 /* ---------- 한주 계획: 요일별 식사(가로) + 없는 식자재 체크 → 장볼 목록 ---------- */
 /* S.week = {날짜: {r:[레시피 id], m:[직접 입력], x:약속·회식(안 먹음)}} — 새 필드 */
-var wkOff=0, wkPickK=null, wkCat='전체', wkSort='miss';
+var wkOpen={}, wkOff=0, wkPickK=null, wkCat='전체', wkSort='miss';
 function wkS(){ if(!S.week||typeof S.week!=='object'||Array.isArray(S.week)) S.week={}; return S.week; }
 function wkGet(k,mk){
   var W=wkS(), d=W[k];
@@ -1633,7 +1638,8 @@ function renderWeek(){
         var dw='일월화수목금토'[x.getDay()]; if(gi[id].d.indexOf(dw)<0) gi[id].d.push(dw); }); });
       M.forEach(function(m){ if(gi[m.rid]) gi[m.rid].it.push(m); });
       return G.filter(function(g){return g.it.length;}).map(function(g){
-        return '<div class="wkgh">'+esc(byId(g.id).name)+' · '+g.d.join('·')+' <span style="font-weight:400">('+g.it.length+')</span></div><div class="wkmiss">'+g.it.map(function(m){
+        var op=!!wkOpen[g.id], ck=g.it.filter(function(m){return inBuy[m.k];}).length;
+        return '<button type="button" class="wkgh" data-wkgt="'+esc(g.id)+'" aria-expanded="'+op+'"><span class="ar">▸</span>'+esc(byId(g.id).name)+' · '+g.d.join('·')+'<span class="gc">없는 재료 '+g.it.length+(ck?' · 담음 '+ck:'')+'</span></button><div class="wkmiss"'+(op?'':' hidden')+'>'+g.it.map(function(m){
           var st=inBuy[m.k];
           return '<label'+(st===2?' class="done"':'')+' title="'+esc(m.n)+'"><input type="checkbox" data-wkbuy="'+esc(m.k)+'"'+(st?' checked':'')+'><span>'+esc(m.n)+'</span></label>';
         }).join('')+'</div>';
@@ -1689,8 +1695,9 @@ function wkSync(){
 }
 function wkSaved(){ wkSync(); save(); renderHome(); renderWkDlg(); }
 $('hWeek').addEventListener('click',function(e){
-  var b=e.target.closest('[data-wkmv],[data-wkpick]'); if(!b) return;
+  var b=e.target.closest('[data-wkmv],[data-wkpick],[data-wkgt]'); if(!b) return;
   e.stopPropagation();
+  if(b.dataset.wkgt){ var gid=b.dataset.wkgt; wkOpen[gid]=!wkOpen[gid]; b.setAttribute('aria-expanded',wkOpen[gid]); b.nextElementSibling.hidden=!wkOpen[gid]; return; }
   if(b.dataset.wkmv){ wkOff+= +b.dataset.wkmv; renderWeek(); return; }
   openWkDlg(b.dataset.wkpick);
 });
