@@ -258,6 +258,21 @@ button.pi{border:0;width:100%;font:inherit;min-height:0;cursor:pointer;text-alig
 .wc .wp .pi.nd{opacity:.42}
 .wc .wp.ex{min-height:34px;border-style:solid;border-color:transparent;background:var(--press);padding:3px;justify-content:flex-start}
 #hWeek .plr{margin:10px 0 4px}
+.wc .dwb{border:0;background:none;padding:2px 2px 3px;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;border-radius:8px;color:inherit;font:inherit}
+.wc .dwb:hover,.wc .dwb:focus-visible{background:var(--press)}
+.wc .dwb .dw{text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--soft)}
+.exl{list-style:none;margin:8px 0 0;padding:0}
+.exl li{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}
+.exl .exck{flex:none;width:32px;height:32px;min-height:0;padding:0;border-radius:9px;border:1.5px solid var(--line);background:var(--card);font-weight:700;font-size:1rem;color:var(--accent-ink)}
+.exl .exck.on{background:var(--accent);border-color:var(--accent)}
+.exl .nm2{flex:1;min-width:0;font-size:.93rem}
+.exl li.done .nm2{color:var(--soft);text-decoration:line-through}
+.exl .cat{display:inline-block;font-size:.68rem;padding:1px 7px;border-radius:99px;margin-right:6px;vertical-align:1px}
+.exl .cat.ct-ex{background:var(--accent);color:var(--accent-ink)}
+.exl .cat.ct-cd{background:#c8641e;color:#fff}
+.exl .cat.ct-st{background:var(--green-bg);color:var(--accent)}
+.exl .cat.ct-etc{background:var(--press);color:var(--soft)}
+.exl a.btn{flex:none;text-decoration:none;color:var(--accent)}
 #plBody ul{list-style:none;margin:8px 0 0;padding:0;max-height:50dvh;overflow:auto}
 #plBody li{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
 #plBody li button{flex:1;min-width:0;text-align:left;border:0;background:none;padding:10px 4px;font-size:.92rem;border-radius:0}
@@ -733,7 +748,7 @@ details.legend p{margin:6px 0 0}
       <button class="btn small ghost" id="importBtn">백업 가져오기</button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
-    <div class="ver">v2026.12.15-1</div>
+    <div class="ver">v2026.12.15-2</div>
   </footer>
 </div>
 
@@ -745,6 +760,7 @@ details.legend p{margin:6px 0 0}
 <dialog id="wkDlg"><div class="dlg" id="wkBody"></div></dialog>
 <dialog id="plDlg"><div class="dlg" id="plBody"></div></dialog>
 <dialog id="bkDlg"><div class="dlg" id="bkBody"></div></dialog>
+<dialog id="exDlg"><div class="dlg" id="exBody"></div></dialog>
 <dialog id="cafeDlg"><form class="dlg form" id="cafeForm" method="dialog"></form></dialog>
 <dialog id="goalDlg"><form class="dlg form" id="goalForm" method="dialog"></form></dialog>
 <dialog id="pcDlg"><form class="dlg form" id="pcForm" method="dialog"></form></dialog>
@@ -1633,7 +1649,7 @@ function renderWeek(){
       var k=ymd(x), d=wkGet(k), e=wkEmpty(d); if(!e) cnt++;
       var inner=(d.x?'<i class="wo">약속</i>':'')+d.r.map(function(id){return '<span>'+esc(byId(id).name)+'</span>';}).join('')+
         d.m.map(function(t){return '<span class="mm">'+esc(t)+'</span>';}).join('');
-      return '<div class="wc'+(k===td?' on':'')+'"><span class="dw">'+'일월화수목금토'[x.getDay()]+'</span><small>'+wkF(x)+'</small>'+
+      return '<div class="wc'+(k===td?' on':'')+'"><button type="button" class="dwb" data-wkday="'+k+'" aria-label="'+wkF(x)+' 운동 목록"><span class="dw">'+'일월화수목금토'[x.getDay()]+'</span><small>'+wkF(x)+'</small></button>'+
         '<button type="button" class="wp'+(d.x&&!d.r.length&&!d.m.length?' out':e?'':' has')+'" data-wkpick="'+k+'" aria-label="'+wkF(x)+' 식사 고르기">'+(e?'＋':inner)+'</button></div>';
     }).join('')+'</div>'+
     [['ex','운동'],['st','스트레칭']].map(function(row){
@@ -1647,7 +1663,7 @@ function renderWeek(){
         }
         return '<div class="wc'+(k===td?' on':'')+'"><div class="wp ex">'+h2+'</div></div>';
       }).join('')+'</div>';
-    }).join('')+'<p class="note" style="margin:6px 0 0">운동은 눌러서 한 것으로 체크합니다(기록 탭과 같이 바뀜). 진한 색 운동, 주황색 유산소, 연한 색 스트레칭.</p>';
+    }).join('')+'<p class="note" style="margin:6px 0 0">요일을 누르면 그날 운동 목록이 열립니다(영상 바로 가기·완료 체크). 운동 칸을 눌러도 체크됩니다(기록 탭과 같이 바뀜). 진한 색 운동, 주황색 유산소, 연한 색 스트레칭.</p>';
   var M=wkMissing(days), on=S.fold.wkm==null?true:!!S.fold.wkm;
   h+='<div class="subf" data-fold="wkm" data-def="1"'+(on?' data-open-fold':'')+' style="margin-top:12px"><div class="sec fold" role="button" tabindex="0" aria-expanded="'+on+'"><span class="fa">▸</span><h2>없는 식자재</h2><span class="cnt">'+M.length+'</span></div>'+
     '<div class="fb"'+(on?'':' hidden')+'>'+(M.length?(function(){
@@ -1679,6 +1695,28 @@ function openWkDlg(k){
     '<ul id="wkL"></ul><div class="actions" style="margin-top:12px"><button type="button" class="btn" data-act="wkclose">닫기</button></div>';
   renderWkDlg(); $('wkDlg').showModal();
 }
+/* 요일 → 그날 운동 목록 (영상 바로 가기 · 완료 체크) */
+var exK=null;
+function renderExDlg(){
+  var x=pd(exK), y=dayOf(exK), pl=(y&&y.pl)||[], L=plansOf(x.getDay());
+  L=L.filter(isEx).concat(L.filter(function(l){return !isEx(l);}));
+  var done=L.filter(function(l){return pl.indexOf(l.id)>=0;}).length;
+  $('exBody').innerHTML='<h2>'+wkF(x)+' ('+'일월화수목금토'[x.getDay()]+') 운동</h2>'+
+    (L.length?'<p class="note" style="margin:0">완료 '+done+' / '+L.length+(y&&y.run&&+y.run.km>0?' · 러닝 '+esc(y.run.km)+'km':'')+'</p><ul class="exl">'+L.map(function(l){
+      var dn=pl.indexOf(l.id)>=0, ok=/^https?:\/\//.test(l.u||'');
+      return '<li'+(dn?' class="done"':'')+'><button type="button" class="exck'+(dn?' on':'')+'" data-exck="'+esc(l.id)+'" aria-pressed="'+dn+'" aria-label="완료">'+(dn?'✓':'')+'</button>'+
+        '<span class="nm2"><span class="cat '+lkCls(l.c,l.t)+'">'+(isCardio(l.c,l.t)?'유산소':esc(l.c))+'</span>'+esc(l.t||l.u)+'</span>'+
+        (ok?'<a class="btn small" href="'+esc(l.u)+'" target="_blank" rel="noopener noreferrer">영상 ↗</a>':'')+'</li>';
+    }).join('')+'</ul>':'<p class="note">이 요일에 계획된 운동이 없습니다. 기록 탭 「운동·관리 링크 → 운동 계획표」에서 요일별 운동을 넣을 수 있습니다.</p>')+
+    '<div class="actions" style="margin-top:12px"><button type="button" class="btn" data-act="exclose">닫기</button></div>';
+}
+function openExDlg(k){ exK=k; renderExDlg(); $('exDlg').showModal(); }
+$('exDlg').addEventListener('click',function(e){
+  var bt=e.target.closest('button'), d=bt?bt.dataset:{};
+  if(e.target===$('exDlg')||d.act==='exclose'){ $('exDlg').close(); return; }
+  if(d.exck){ var y=dayMk(exK), j=y.pl.indexOf(d.exck); if(j>=0) y.pl.splice(j,1); else y.pl.push(d.exck);
+    save(); renderExDlg(); renderWeek(); renderLogTop(); renderLt(); }
+});
 function renderWkDlg(){
   var d=wkGet(wkPickK), q=norm($('wkQ').value);
   $('wkTop').innerHTML='<button type="button" class="chip" data-wkx="1" aria-pressed="'+d.x+'" style="margin-top:4px">약속·회식 — 이날은 안 먹음</button>'+
@@ -1714,8 +1752,9 @@ function wkSync(){
 }
 function wkSaved(){ wkSync(); save(); renderHome(); renderWkDlg(); }
 $('hWeek').addEventListener('click',function(e){
-  var b=e.target.closest('[data-wkmv],[data-wkpick],[data-wkgt],[data-wkex]'); if(!b) return;
+  var b=e.target.closest('[data-wkmv],[data-wkpick],[data-wkgt],[data-wkex],[data-wkday]'); if(!b) return;
   e.stopPropagation();
+  if(b.dataset.wkday){ openExDlg(b.dataset.wkday); return; }
   if(b.dataset.wkex){ var pp=b.dataset.wkex.split('|'), y=dayMk(pp[0]), j=y.pl.indexOf(pp[1]);
     if(j>=0) y.pl.splice(j,1); else y.pl.push(pp[1]); save(); renderWeek(); renderLogTop(); renderLt(); return; }
   if(b.dataset.wkgt){ var gid=b.dataset.wkgt; wkOpen[gid]=!wkOpen[gid]; b.setAttribute('aria-expanded',wkOpen[gid]); b.nextElementSibling.hidden=!wkOpen[gid]; return; }
